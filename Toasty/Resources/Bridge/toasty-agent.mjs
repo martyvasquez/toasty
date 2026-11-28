@@ -20,11 +20,28 @@
 // The SDK is the bundled copy unless TOASTY_SDK_PATH names another sdk.mjs
 // (one Toasty downloaded to match the installed `claude`; see ClaudeSDK.swift).
 import { pathToFileURL } from "node:url";
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 
 const out = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
 
 const sdkPath = process.env.TOASTY_SDK_PATH;
 delete process.env.TOASTY_SDK_PATH; // Toasty's own; not for Claude Code.
+// Claude in Chrome (the Chrome extension driving the user's real Chrome).
+// The interactive CLI turns it on from the user's "Enabled by default"
+// choice in /chrome; a session started through the SDK doesn't read that,
+// so Toasty passes --chrome itself unless the user turned the default off.
+function chromeEnabled() {
+  try {
+    const dir = process.env.CLAUDE_CONFIG_DIR;
+    const file = dir ? join(dir, ".claude.json") : join(homedir(), ".claude.json");
+    return JSON.parse(readFileSync(file, "utf8")).claudeInChromeDefaultEnabled !== false;
+  } catch {
+    return true;
+  }
+}
+
 const { query, forkSession } = await import(sdkPath ? pathToFileURL(sdkPath).href : "./claude-agent-sdk.mjs");
 
 if (process.argv[2] === "selftest") {
@@ -180,7 +197,7 @@ async function start(msg) {
     // cross-session message, a prompt sent through Remote Control) show up
     // in the transcript where they happened. Output only; nothing changes
     // in what Claude Code does.
-    extraArgs: { "replay-user-messages": null },
+    extraArgs: { "replay-user-messages": null, ...(chromeEnabled() ? { chrome: null } : {}) },
   };
   if (msg.pathToClaudeCodeExecutable) options.pathToClaudeCodeExecutable = msg.pathToClaudeCodeExecutable;
   if (msg.resume) options.resume = msg.resume;
