@@ -77,9 +77,10 @@ events, run, check, render).
 - **Render fidelity**: `toasty-widget render` draws the real views offscreen
   (NSHostingView + cacheDisplay); repeating effects are caught mid-animation
   and the progress spinner isn't drawn.
-- **The Debug build installs the skill too** (`~/.claude/skills/toasty-widget`,
-  pointing at Toasty Debug's folder and `toasty-widget-debug`); the release
-  app rewrites it at launch once this ships, unless it was edited.
+- **Skill ownership**: Toasty's copies of the skill, AGENTS.md and CLAUDE.md end
+  with a line holding the hash of what it wrote, so either app knows an
+  unedited copy; 0.1.235's unmarked copies are recognised by hash. The Debug
+  app no longer installs the skill.
 - **Not yet**: web views, installing a widget from a link, widgets acting as
   hooks (blocking tools), `secret` options per widget rather than per placement.
 

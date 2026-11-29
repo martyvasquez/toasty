@@ -80,6 +80,7 @@ private struct WidgetGallery: View {
     }
 
     private var kinds: some View {
+        VStack(spacing: 0) {
         ScrollViewReader { proxy in
         ScrollView(.vertical) {
             VStack(spacing: Theme.Space.xxs) {
@@ -100,10 +101,33 @@ private struct WidgetGallery: View {
             if model.kind == .custom, let id = model.custom { proxy.scrollTo("custom-" + id, anchor: .center) }
         }
         }
+        Rectangle().fill(Theme.Stroke.barDivider).frame(height: 1)
+        yourWidgetsBar
+        }
         .frame(width: 252)
     }
 
-    /// The widgets in the Widgets folder, and the ways to make one.
+    /// Under the list, as a Mac list keeps its buttons: make a widget (a
+    /// conversation with Claude in the Widgets folder), or open the folder.
+    private var yourWidgetsBar: some View {
+        HStack(spacing: Theme.Space.s) {
+            GalleryTextButton(symbol: "plus", title: "New Widget…",
+                              tooltip: Tooltip(title: "New Widget", detail: "Describe it to Claude, and Claude writes it.")) {
+                CustomWidgetStarter.newWithClaude()
+            }
+            Spacer(minLength: 0)
+            BarIconButton(symbol: "folder", tooltip: Tooltip(title: "Open Widgets Folder"),
+                          size: CGSize(width: 28, height: 28)) {
+                try? FileManager.default.createDirectory(at: CustomWidgets.folder, withIntermediateDirectories: true)
+                NSWorkspace.shared.open(CustomWidgets.folder)
+            }
+        }
+        .padding(.leading, Theme.Space.s)
+        .padding(.trailing, Theme.Space.s + Theme.Space.xxs)
+        .frame(height: 44)
+    }
+
+    /// The widgets in the Widgets folder.
     @ViewBuilder private var yourWidgets: some View {
         Text("Your Widgets")
             .font(.toasty(Theme.Size.meta, .medium))
@@ -122,11 +146,13 @@ private struct WidgetGallery: View {
             }
             .id("custom-" + d.id)
         }
-        KindRow(symbol: "sparkles", title: "New Widget with Claude…", subtitle: "Describe it; Claude writes it",
-                selected: false) { CustomWidgetStarter.newWithClaude() }
-        KindRow(symbol: "folder", title: "Open Widgets Folder", subtitle: "Where your widgets live", selected: false) {
-            try? FileManager.default.createDirectory(at: CustomWidgets.folder, withIntermediateDirectories: true)
-            NSWorkspace.shared.open(CustomWidgets.folder)
+        if custom.definitions.isEmpty {
+            Text("No user-made widgets.")
+                .font(.toasty(Theme.Size.meta))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
+                .padding(.vertical, Theme.Space.xs + Theme.Space.xxs)
         }
     }
 
@@ -226,6 +252,34 @@ private struct KindRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+}
+
+/// A quiet text button with a glyph (the gallery's New Widget…): a fill
+/// under the pointer, like the bar's icon buttons.
+private struct GalleryTextButton: View {
+    let symbol: String
+    let title: String
+    let tooltip: Tooltip
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Theme.Space.xs + Theme.Space.xxs) {
+                Image(systemName: symbol).font(.toasty(Theme.Glyph.small + 2, .semibold))
+                Text(title).font(.toasty(Theme.Size.control))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, Theme.Space.s)
+            .frame(height: Theme.Control.height)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
+                .fill(hovering ? Theme.Fill.hover : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .tooltip(tooltip)
     }
 }
 

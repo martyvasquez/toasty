@@ -201,6 +201,9 @@ async function start(msg) {
   };
   if (msg.pathToClaudeCodeExecutable) options.pathToClaudeCodeExecutable = msg.pathToClaudeCodeExecutable;
   if (msg.resume) options.resume = msg.resume;
+  if (Array.isArray(msg.additionalDirectories) && msg.additionalDirectories.length) {
+    options.additionalDirectories = msg.additionalDirectories;
+  }
   if (Array.isArray(msg.plugins) && msg.plugins.length) options.plugins = msg.plugins;
   for (const def of msg.mcpServers ?? []) (options.mcpServers ??= {})[def.name] = relayServer(def);
 

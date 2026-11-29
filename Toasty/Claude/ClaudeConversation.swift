@@ -894,6 +894,10 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                     onExit: { [weak self] status, err in self?.agentExited(status, stderr: err) })
                 var options: [String: Any] = ["cwd": self.cwd]
                 if let id = self.sessionID { options["resume"] = id }
+                // Your widgets' folder, so Claude can make or change one from
+                // any project without asking for each file.
+                let widgets = CustomWidgets.folder.standardizedFileURL.path
+                if !(self.cwd + "/").hasPrefix(widgets + "/") { options["additionalDirectories"] = [widgets] }
                 self.freshSession = self.sessionID == nil
                 // The model picked in this tab, else the default from
                 // Settings; neither leaves it to Claude Code.

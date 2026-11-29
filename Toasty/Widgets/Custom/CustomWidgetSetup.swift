@@ -8,7 +8,10 @@ import Foundation
 // for a Toasty widget, here or in a terminal), the same text as AGENTS.md
 // and CLAUDE.md in the Widgets folder, and the `toasty-widget` command in
 // ~/.local/bin. A file someone has changed is left alone: Toasty only
-// rewrites what it wrote last.
+// rewrites its own copy, which ends with a line naming the hash of what
+// Toasty wrote, so either app (Toasty or Toasty Debug) can tell its own
+// unedited copy from an edited one. The Debug app leaves the skill alone
+// (it's shared with the real app).
 
 nonisolated enum CustomWidgetSetup {
     /// `toasty-widget`, or `toasty-widget-debug` for the Debug app.
@@ -21,33 +24,57 @@ nonisolated enum CustomWidgetSetup {
     static func install() {
         let widgets = CustomWidgets.folder
         try? FileManager.default.createDirectory(at: widgets, withIntermediateDirectories: true)
-        write(skill, to: skillURL)
-        write(agentNotes, to: widgets.appendingPathComponent("AGENTS.md"))
-        write(agentNotes, to: widgets.appendingPathComponent("CLAUDE.md"))
-        write(toolScript, to: toolURL, executable: true)
+        #if !DEBUG
+        write(signed(skill), to: skillURL)
+        #endif
+        write(signed(agentNotes), to: widgets.appendingPathComponent("AGENTS.md"))
+        write(signed(agentNotes), to: widgets.appendingPathComponent("CLAUDE.md"))
+        write(toolScript, to: toolURL, script: true)
     }
 
-    /// Writes it unless someone changed what Toasty wrote there last.
-    private static func write(_ text: String, to url: URL, executable: Bool = false) {
-        let key = "CustomWidgetSetup." + url.path
+    /// The text with Toasty's last line: the hash of everything above it.
+    static func signed(_ text: String) -> String {
+        text + "\n<!-- Written by Toasty, which replaces it while it's unedited. sha256:\(digest(Data(text.utf8))) -->\n"
+    }
+
+    /// Whether this is a copy Toasty wrote and nobody has edited: its last
+    /// line's hash matches the text above it (or it's an earlier Toasty's,
+    /// from before the last line was added).
+    static func isUneditedCopy(_ data: Data) -> Bool {
+        let text = String(decoding: data, as: UTF8.self)
+        if legacyCopies.contains(digest(data)) { return true }
+        guard let range = text.range(of: "\n<!-- Written by Toasty, which replaces it while it's unedited. sha256:", options: .backwards)
+        else { return false }
+        let body = String(text[..<range.lowerBound])
+        let hash = text[range.upperBound...].prefix(64)
+        return hash == digest(Data(body.utf8))
+    }
+
+    /// Copies written by 0.1.235 (no last line yet), as the Debug and
+    /// release apps wrote them.
+    private static let legacyCopies: Set<String> = [
+        "ab0e8bfdab58e4e8d6297a2db2130ccaeb8a877f3dc6be03a8ae0c776f9a47f0",
+    ]
+
+    /// Writes it unless someone changed what Toasty wrote there.
+    private static func write(_ text: String, to url: URL, script: Bool = false) {
         let defaults = UserDefaults.standard
-        let existing = try? Data(contentsOf: url)
-        if let existing {
-            let mine = defaults.string(forKey: key)
-            let hash = digest(existing)
-            // Not Toasty's (or edited since): leave it.
-            if hash != mine, !(executable && String(decoding: existing, as: UTF8.self).contains(marker)) { return }
-            if hash == digest(Data(text.utf8)) { return }
+        // (0.1.235 kept what it wrote in its own defaults.)
+        let key = "CustomWidgetSetup." + url.path
+        if let existing = try? Data(contentsOf: url) {
+            if existing == Data(text.utf8) { return }
+            let ours = script ? String(decoding: existing, as: UTF8.self).contains(marker)
+                : isUneditedCopy(existing) || defaults.string(forKey: key) == digest(existing)
+            guard ours else { return }
         }
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data(text.utf8).write(to: url, options: .atomic)
-            if executable { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
-            defaults.set(digest(Data(text.utf8)), forKey: key)
+            if script { try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path) }
         } catch {}
     }
 
-    private static func digest(_ data: Data) -> String {
+    static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -79,22 +106,18 @@ nonisolated enum CustomWidgetSetup {
         """
     }
 
-    static var agentNotes: String {
-        """
-        <!-- Written by Toasty. Edit freely: Toasty won't overwrite a changed copy. -->
-
-        \(instructions)
-        """
-    }
+    static var agentNotes: String { instructions }
 
     static var instructions: String {
-        let tool = toolName
+        // By its full path: ~/.local/bin may not be on the shell's PATH.
+        let tool = "~/.local/bin/" + toolName
         return """
         # Toasty widgets
 
         A widget is a folder in `\(CustomWidgets.folder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))/<id>/`
         (id = kebab-case folder name) with `widget.json` and an executable script.
-        Toasty reloads it on save.
+        Toasty reloads it on save. Conversations in Toasty may write there from
+        any project.
 
         ## Workflow
         1. Pin down: the one thing it shows at a glance, the sizes, what updates it

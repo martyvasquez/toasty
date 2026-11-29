@@ -139,6 +139,18 @@ import Testing
         #expect(v == .object(["a": .array([.number(1), .number(2.5), .string("x"), .bool(true), .null])]))
     }
 
+    @Test func toastyKnowsItsOwnUneditedCopies() {
+        let signed = CustomWidgetSetup.signed("# Toasty widgets\n\nSome text.\n")
+        #expect(CustomWidgetSetup.isUneditedCopy(Data(signed.utf8)))
+        // Edited by a person: left alone.
+        let edited = signed.replacingOccurrences(of: "Some text.", with: "My own text.")
+        #expect(!CustomWidgetSetup.isUneditedCopy(Data(edited.utf8)))
+        // Someone else's file of the same name.
+        #expect(!CustomWidgetSetup.isUneditedCopy(Data("# My skill\n".utf8)))
+        // The skill's instructions use the tool's full path.
+        #expect(CustomWidgetSetup.instructions.contains("~/.local/bin/\(CustomWidgetSetup.toolName) check"))
+    }
+
     @Test func customItemsKeepTheirWidgetAndOptions() throws {
         var item = WidgetItem(kind: .custom, span: 2, units: 2)
         item.custom = "ci"

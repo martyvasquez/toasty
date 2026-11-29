@@ -644,6 +644,9 @@ final class CustomWidgetRunner: ObservableObject {
         live = nil
         try? liveInput?.close()
         liveInput = nil
+        // Not started yet (still waiting for the environment): nothing to
+        // stop, and `terminate()` on a process that never ran raises.
+        guard p.isRunning else { return }
         p.terminate()
         let pid = p.processIdentifier
         DispatchQueue.global().asyncAfter(deadline: .now() + 1) { if p.isRunning { kill(pid, SIGKILL) } }
