@@ -42,6 +42,7 @@ private struct WidgetGallery: View {
     @ObservedObject var store: WorkspaceStore
     @ObservedObject var workspace: Workspace
     @ObservedObject private var model = WidgetGalleryModel.shared
+    @ObservedObject private var custom = CustomWidgets.shared
 
     var body: some View {
         let space = store.space(for: workspace)
@@ -79,24 +80,62 @@ private struct WidgetGallery: View {
     }
 
     private var kinds: some View {
-        VStack(spacing: Theme.Space.xxs) {
-            ForEach(WidgetKind.gallery) { kind in
-                KindRow(kind: kind, selected: model.kind == kind) {
-                    model.kind = kind
-                    model.placed = nil
+        ScrollViewReader { proxy in
+        ScrollView(.vertical) {
+            VStack(spacing: Theme.Space.xxs) {
+                ForEach(WidgetKind.gallery) { kind in
+                    KindRow(symbol: kind.symbol, title: kind.title, subtitle: kind.subtitle, selected: model.kind == kind) {
+                        model.kind = kind
+                        model.custom = nil
+                        model.placed = nil
+                    }
                 }
+                yourWidgets
             }
-            Spacer(minLength: 0)
+            .padding(Theme.Space.s)
         }
-        .padding(Theme.Space.s)
+        .scrollIndicators(.never)
+        .onAppear {
+            // One of yours chosen (from its menu, or the debug channel): show it.
+            if model.kind == .custom, let id = model.custom { proxy.scrollTo("custom-" + id, anchor: .center) }
+        }
+        }
         .frame(width: 252)
+    }
+
+    /// The widgets in the Widgets folder, and the ways to make one.
+    @ViewBuilder private var yourWidgets: some View {
+        Text("Your Widgets")
+            .font(.toasty(Theme.Size.meta, .medium))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
+            .padding(.top, Theme.Space.m)
+            .padding(.bottom, Theme.Space.xxs)
+        ForEach(custom.definitions) { d in
+            KindRow(symbol: d.symbol, icon: d.iconImage, title: d.name,
+                    subtitle: d.problem ?? d.manifest?.description ?? "Made by you", warns: d.problem != nil,
+                    selected: model.kind == .custom && model.custom == d.id) {
+                model.kind = .custom
+                model.custom = d.id
+                model.placed = nil
+            }
+            .id("custom-" + d.id)
+        }
+        KindRow(symbol: "sparkles", title: "New Widget with Claude…", subtitle: "Describe it; Claude writes it",
+                selected: false) { CustomWidgetStarter.newWithClaude() }
+        KindRow(symbol: "folder", title: "Open Widgets Folder", subtitle: "Where your widgets live", selected: false) {
+            try? FileManager.default.createDirectory(at: CustomWidgets.folder, withIntermediateDirectories: true)
+            NSWorkspace.shared.open(CustomWidgets.folder)
+        }
     }
 
     private var preview: some View {
         let preset = model.effectivePreset
-        let item = WidgetItem(kind: model.kind, span: preset.span, units: preset.units)
+        var item = WidgetItem(kind: model.kind, span: preset.span, units: preset.units)
+        item.custom = model.kind == .custom ? model.custom : nil
         return VStack(spacing: Theme.Space.l) {
-            SizePicker(presets: model.kind.presets, selection: Binding(get: { preset }, set: {
+            SizePicker(presets: model.presets, selection: Binding(get: { preset }, set: {
                 model.preset = $0
                 model.placed = nil
             }))
@@ -109,7 +148,7 @@ private struct WidgetGallery: View {
                 .frame(width: WidgetGrid.width(span: item.span), height: WidgetGrid.height(item.units), alignment: .top)
                 .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
                 .background(WidgetShellBackground())
-                .id("\(model.kind.rawValue)-\(preset.rawValue)")
+                .id("\(model.kind.rawValue)-\(model.custom ?? "")-\(preset.rawValue)")
                 .transition(.opacity)
             Text(preset.purpose)
                 .font(.toasty(Theme.Size.meta)).foregroundStyle(.secondary)
@@ -129,6 +168,7 @@ private struct WidgetGallery: View {
             Spacer(minLength: Theme.Space.s)
             Button("Add Widget") {
                 guard let target, let space else { return }
+                if target.kind == .custom { CustomWidgetHost.shared.added.insert(target.id) }
                 withAnimation(Theme.Widget.settle) {
                     store.setWidgets(space.widgets + [target], in: space.id)
                     store.galleryOpen = false
@@ -144,7 +184,11 @@ private struct WidgetGallery: View {
 }
 
 private struct KindRow: View {
-    let kind: WidgetKind
+    let symbol: String
+    var icon: NSImage?
+    let title: String
+    let subtitle: String
+    var warns = false
     let selected: Bool
     let action: () -> Void
     @State private var hovering = false
@@ -152,16 +196,24 @@ private struct KindRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Space.m) {
-                Image(systemName: kind.symbol)
-                    .font(.toasty(Theme.Size.control))
-                    .foregroundStyle(.secondary)
+                Group {
+                    if let icon {
+                        Image(nsImage: icon).resizable().scaledToFit().frame(width: 18, height: 18)
+                    } else {
+                        Image(systemName: symbol)
+                            .font(.toasty(Theme.Size.control))
+                            .foregroundStyle(.secondary)
+                    }
+                }
                     .frame(width: 32, height: 32)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Fill.subtle))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
                         .strokeBorder(Theme.Stroke.border, lineWidth: 0.5))
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(kind.title).font(.toasty(Theme.Size.control, .medium)).foregroundStyle(.primary)
-                    Text(kind.subtitle).font(.toasty(Theme.Size.meta)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(title).font(.toasty(Theme.Size.control, .medium)).foregroundStyle(.primary)
+                    Text(subtitle).font(.toasty(Theme.Size.meta))
+                        .foregroundStyle(warns ? AnyShapeStyle(StatusColor.needsInput) : AnyShapeStyle(.secondary)).lineLimit(1)
+                        .help(subtitle)
                 }
                 Spacer(minLength: 0)
             }

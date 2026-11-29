@@ -89,12 +89,18 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
     /// The project's commands, run in the widget's own shells; Large only
     /// (`ActionsWidget`, an experiment).
     case actions
+    /// One you made: a folder in the Widgets folder (`WidgetItem.custom`
+    /// names it; `CustomWidgetManifest`).
+    case custom
 
     var id: String { rawValue }
 
     /// What the gallery offers. Saved widgets of other kinds are dropped on
     /// load (`WidgetSpace.current`).
     static var gallery: [WidgetKind] { [.git, .usage, .teeUp, .activity, .system, .files, .terminal, .actions] }
+
+    /// What a saved space keeps: the gallery's kinds, and widgets you made.
+    static var kept: [WidgetKind] { gallery + [.custom] }
 
     var title: String {
         switch self {
@@ -106,6 +112,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .files: "Files"
         case .terminal: "Terminal"
         case .actions: "Actions"
+        case .custom: "Custom"
         }
     }
 
@@ -120,6 +127,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .files: "Browse this workspace's folder"
         case .terminal: "A shell in this workspace"
         case .actions: "Commands you run in this project"
+        case .custom: "A widget you made"
         }
     }
 
@@ -133,13 +141,14 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         case .files: "folder"
         case .terminal: "terminal"
         case .actions: "play.rectangle"
+        case .custom: "square.dashed"
         }
     }
 
     /// Whether it can fit its height to what it shows (`WidgetItem.fitsContent`).
     var canFit: Bool {
         switch self {
-        case .git, .teeUp, .activity, .files, .actions: true
+        case .git, .teeUp, .activity, .files, .actions, .custom: true
         case .usage, .system, .terminal: false
         }
     }
@@ -148,7 +157,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .terminal, .files, .actions: [.large]
         // Slim only where a single line says something.
-        case .usage, .system, .activity: WidgetPreset.allCases
+        case .usage, .system, .activity, .custom: WidgetPreset.allCases
         default: [.small, .medium, .large]
         }
     }
@@ -157,7 +166,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
     /// track never grows.)
     var minUnits: Int {
         switch self {
-        case .usage, .system, .activity: 1
+        case .usage, .system, .activity, .custom: 1
         case .terminal, .files, .actions: WidgetPreset.large.units
         default: 2
         }
@@ -167,7 +176,7 @@ enum WidgetKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .git: 7
         case .usage, .activity, .system: 4
-        case .teeUp, .files, .actions: 9
+        case .teeUp, .files, .actions, .custom: 9
         case .terminal: WidgetPreset.large.units
         }
     }
@@ -195,15 +204,33 @@ struct WidgetItem: Codable, Identifiable, Equatable {
     var system = SystemOptions()
     /// A Small Usage widget's options.
     var usage = UsageOptions()
+    /// A custom widget's folder name in the Widgets folder.
+    var custom: String?
+    /// A custom widget's options, as its manifest declares them.
+    var customOptions: [String: JSONValue] = [:]
 
     /// Whether edit mode offers its options (a click on it, or its menu):
     /// a System widget at any size; a Usage widget when Small (bigger, it
-    /// shows everything), and Slim (a single line: which one).
-    var hasOptions: Bool { kind == .system || kind == .usage && (span == 1 || units == 1) }
+    /// shows everything), and Slim (a single line: which one); a custom
+    /// widget whose manifest has options.
+    var hasOptions: Bool {
+        kind == .system || kind == .usage && (span == 1 || units == 1)
+            || kind == .custom && !(customDefinition?.manifest?.options.isEmpty ?? true)
+    }
 
     /// Drawn as Fit right now: two tracks wide and open (a Small, or a
     /// collapsed one, is its own size whatever it's set to).
-    var fits: Bool { fitsContent && kind.canFit && span == 2 && !collapsed }
+    var fits: Bool { fitsContent && canFit && span == 2 && !collapsed }
+
+    // What its kind says, except for a custom widget, whose manifest does.
+
+    var customDefinition: CustomWidgetDefinition? { kind == .custom ? CustomWidgets.shared.definition(custom) : nil }
+    var title: String { kind == .custom ? customDefinition?.name ?? custom ?? "Widget" : kind.title }
+    var symbol: String { kind == .custom ? customDefinition?.symbol ?? kind.symbol : kind.symbol }
+    var presets: [WidgetPreset] { kind == .custom ? customDefinition?.sizes ?? [.small, .medium, .large] : kind.presets }
+    var canFit: Bool { kind == .custom ? customDefinition?.manifest?.fit ?? false : kind.canFit }
+    var minUnits: Int { kind == .custom ? (presets.contains(.slim) ? 1 : 2) : kind.minUnits }
+    var maxUnits: Int { kind.maxUnits }
 
     /// Rows it holds on the grid: a collapsed widget holds the unit its
     /// header sits in.
@@ -228,7 +255,7 @@ struct WidgetSpace: Codable, Identifiable, Equatable {
     var widgets: [WidgetItem] = []
 
     /// Without the widgets the gallery no longer offers.
-    var current: WidgetSpace { offering(WidgetKind.gallery) }
+    var current: WidgetSpace { offering(WidgetKind.kept) }
 
     /// Without the widgets of kinds not in `kinds`.
     func offering(_ kinds: [WidgetKind]) -> WidgetSpace {
@@ -419,7 +446,7 @@ struct WidgetLayout {
     /// `units` as there's room. A Small keeps its two units.
     func applyingUnits(_ units: Int, to id: UUID) -> [WidgetItem]? {
         guard let item = widgets.first(where: { $0.id == id }), item.span == 2 else { return nil }
-        let target = min(max(units, item.kind.minUnits), maxUnits(for: item))
+        let target = min(max(units, item.minUnits), maxUnits(for: item))
         var best: [WidgetItem]?
         let step = target >= item.units ? 1 : -1
         var u = item.units
@@ -437,8 +464,8 @@ struct WidgetLayout {
     func resizing(_ id: UUID, span: Int, track: Int, units: Int) -> [WidgetItem]? {
         guard let item = widgets.first(where: { $0.id == id }) else { return nil }
         // A kind without a Small stays two tracks wide.
-        let span = item.kind.presets.contains(.small) ? span : 2
-        let least = span == 1 ? 2 : item.kind.minUnits
+        let span = item.presets.contains(.small) ? span : 2
+        let least = span == 1 ? 2 : item.minUnits
         let want = span == 1 ? 2 : min(max(units, least), maxUnits(for: item))
         for u in stride(from: want, through: least, by: -1) {
             let list = applying(id) {
@@ -455,7 +482,7 @@ struct WidgetLayout {
     /// The most units this widget could have: its kind's limit, and the
     /// grid's.
     func maxUnits(for item: WidgetItem) -> Int {
-        min(item.kind.maxUnits, rows)
+        min(item.maxUnits, rows)
     }
 
     /// Collapse to the header, or open again at its height (or as much of
@@ -465,7 +492,7 @@ struct WidgetLayout {
         if !item.collapsed {
             return applying(id) { $0.collapsed = true }
         }
-        let least = item.span == 1 ? 2 : item.kind.minUnits
+        let least = item.span == 1 ? 2 : item.minUnits
         for u in stride(from: item.units, through: least, by: -1) {
             if let list = applying(id, { $0.collapsed = false; $0.units = u }) { return list }
         }
@@ -542,7 +569,7 @@ struct WidgetLayout {
 // MARK: - Reading saved spaces, tolerantly
 
 extension WidgetItem {
-    private enum Keys: String, CodingKey { case id, kind, span, track, units, row, collapsed, fitsContent, system, usage }
+    private enum Keys: String, CodingKey { case id, kind, span, track, units, row, collapsed, fitsContent, system, usage, custom, customOptions }
 
     /// Fields added later may be missing: they take their defaults (a Git
     /// list widget saved before Fit to Content starts with it on, to try).
@@ -558,6 +585,8 @@ extension WidgetItem {
         fitsContent = try c.decodeIfPresent(Bool.self, forKey: .fitsContent) ?? kind.canFit
         system = (try? c.decodeIfPresent(SystemOptions.self, forKey: .system)) ?? SystemOptions()
         usage = (try? c.decodeIfPresent(UsageOptions.self, forKey: .usage)) ?? UsageOptions()
+        custom = try c.decodeIfPresent(String.self, forKey: .custom)
+        customOptions = (try? c.decodeIfPresent([String: JSONValue].self, forKey: .customOptions)) ?? [:]
     }
 }
 

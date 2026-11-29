@@ -237,12 +237,20 @@ enum WorkspaceDebug {
             case "gallery":
                 if cmd["on"] as? Bool ?? true {
                     WidgetGalleryModel.shared.kind = WidgetKind(rawValue: cmd["kind"] as? String ?? "") ?? .git
+                    WidgetGalleryModel.shared.custom = cmd["custom"] as? String
+                    if cmd["custom"] != nil { WidgetGalleryModel.shared.kind = .custom }
                     WidgetGalleryModel.shared.preset = preset()
                     WidgetGalleryModel.shared.open()
                 } else { store.galleryOpen = false }
             case "add":
-                let kind = WidgetKind(rawValue: cmd["kind"] as? String ?? "") ?? .git
-                guard let item = layout.placement(for: kind, preset: preset()) else { throw E("no room") }
+                let custom = cmd["custom"] as? String
+                let kind = custom != nil ? .custom : WidgetKind(rawValue: cmd["kind"] as? String ?? "") ?? .git
+                guard var item = layout.placement(for: kind, preset: preset()) else { throw E("no room") }
+                if let custom {
+                    item.custom = custom
+                    item.fitsContent = item.canFit
+                    CustomWidgetHost.shared.added.insert(item.id)
+                }
                 store.setWidgets(space.widgets + [item], in: space.id)
             case "preset":
                 guard let list = layout.applyingPreset(preset(), to: try target().id) else { throw E("no room") }
@@ -276,7 +284,45 @@ enum WorkspaceDebug {
                 "terminalOpen": w.terminalOpen, "terminalHeight": store.terminalHeight,
                 "visible": w.widgetsVisible,
                 "spaces": store.spaces.map(\.name), "space": current?.name ?? "",
-                "widgets": slots.map { "\($0.item.kind.rawValue) span \($0.item.span) track \($0.item.track) top \($0.top) units \($0.units) (own \($0.item.units))\($0.item.collapsed ? " collapsed" : "")" },
+                "widgets": slots.map { "\($0.item.custom.map { "custom:" + $0 } ?? $0.item.kind.rawValue) span \($0.item.span) track \($0.item.track) top \($0.top) units \($0.units) (own \($0.item.units))\($0.item.collapsed ? " collapsed" : "")" },
+            ] as [String: Any]
+        }
+
+        // {"cmd":"customWidgets","action":"list"} · reload ("widget") · event ("type", or "json") to every
+        // widget on screen · perform ("index" of a widget on screen, "json" the action, "value") ·
+        // permission ("widget", "allowed" true|false|null) · setup (install the skill and the tool) · sheet ("allow").
+        DebugControl.register("customWidgets") { cmd in
+            let action = cmd["action"] as? String ?? "list"
+            let host = CustomWidgetHost.shared
+            func object(_ key: String) -> [String: Any]? {
+                (cmd[key] as? String).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            }
+            switch action {
+            case "list": break
+            case "reload": CustomWidgets.shared.reload(cmd["widget"] as? String)
+            case "event":
+                guard let e = object("json") ?? (cmd["type"] as? String).flatMap(CustomWidgetEvents.example) else { throw E("type= or json=") }
+                host.post(e, workspace: nil)
+            case "perform":
+                let runners = host.visibleRunners.sorted { $0.widgetID < $1.widgetID }
+                guard let i = cmd["index"] as? Int, runners.indices.contains(i), let a = object("json") else { throw E("index= json=") }
+                runners[i].perform(a, value: cmd["value"])
+            case "permission":
+                guard let id = cmd["widget"] as? String else { throw E("widget=") }
+                CustomWidgetPermissions.shared.set(id, allowed: cmd["allowed"] as? Bool)
+            case "setup": CustomWidgetSetup.install()
+            case "sheet":  // answer the internet prompt: "allow" true|false
+                guard let w = NSApp.windows.first(where: { $0.attachedSheet != nil }), let sheet = w.attachedSheet else { throw E("no sheet") }
+                w.endSheet(sheet, returnCode: cmd["allow"] as? Bool ?? true ? .alertFirstButtonReturn : .alertSecondButtonReturn)
+            default: throw E("unknown action \(action)")
+            }
+            return [
+                "folder": CustomWidgets.folder.path,
+                "definitions": CustomWidgets.shared.definitions.map { "\($0.id) rev \($0.revision)\($0.problem.map { " ✗ " + $0 } ?? "")" },
+                "onScreen": host.visibleRunners.sorted { $0.widgetID < $1.widgetID }.map { r -> [String: Any] in
+                    ["id": r.widgetID, "problem": r.problem ?? NSNull(), "badge": r.output?.badge ?? NSNull(),
+                     "view": r.output?.view?.type ?? NSNull(), "halted": r.halted]
+                },
             ] as [String: Any]
         }
 

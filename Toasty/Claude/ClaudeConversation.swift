@@ -575,6 +575,8 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     /// Counts results, for the check that a waiting prompt did start.
     private var resultCount = 0
     private var lastAssistantText = ""
+    /// Claude's events for custom widgets (`ClaudeEventTap`).
+    private lazy var eventTap = ClaudeEventTap(self)
     /// Tool items by tool_use id (top level and subagents).
     private var tools: [String: ClaudeItem] = [:]
     /// Streaming content blocks of the current API message, by index.
@@ -675,6 +677,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         model = value
         pickedModel = value
         send(["type": "set_model", "model": value])
+        eventTap.modelChanged(value)
     }
 
     var projectName: String { (cwd as NSString).lastPathComponent }
@@ -763,6 +766,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             turnStarted = Date()
             activity.reset()
             turnPrompt = promptID
+            eventTap.turnStarted(prompt: typed, attachments: images.count + attachedFiles.count)
         }
         // A message sent while Claude works is queued by Claude Code: see
         // `waitingPrompts`.
@@ -821,11 +825,13 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             interrupted = true
         }
         agent?.send(["type": "permission_response", "id": request.id, "response": response])
+        eventTap.answered(request, response)
         if phase == .working { reportState() }
     }
 
     func setPermissionMode(_ mode: String) {
         permissionMode = mode
+        eventTap.modeChanged(mode)
         send(["type": "set_permission_mode", "mode": mode])
     }
 
@@ -834,7 +840,10 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     @Published private(set) var autoModeAvailable = false
 
     /// The mode changed on Claude Code's side (e.g. after approving a plan).
-    func noteModeChange(_ mode: String) { permissionMode = mode }
+    func noteModeChange(_ mode: String) {
+        permissionMode = mode
+        eventTap.modeChanged(mode)
+    }
 
     /// Cycle permission modes like Shift-Tab in the CLI.
     func cyclePermissionMode() {
@@ -1050,6 +1059,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                     guard let name = c["name"] as? String else { return nil }
                     return .init(name: name, tokens: c["tokens"] as? Int ?? 0, kind: c["kind"] as? String ?? "used")
                 })
+            eventTap.usageChanged()
         case "remote_control_init":
             remoteControlAvailable = message["available"] as? Bool ?? true
             // Like the CLI: start Remote Control with the session when the
@@ -1145,6 +1155,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             description: m["description"] as? String)
         requests.append(request)
         reportState()
+        eventTap.waiting(request)
 
         notify(title: "Claude Code needs you", body: request.summary)
     }
@@ -1153,6 +1164,11 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     /// must not have side effects beyond the transcript when `live` is false.
     private func handleSDK(_ m: [String: Any], live: Bool = true) {
         let parent = m["parent_tool_use_id"] as? String
+        // (A silent /rename's result isn't a turn.)
+        if live, !(m["type"] as? String == "result" && silentCommands > 0
+                   && (m["result"] as? String)?.hasPrefix("Session renamed") == true) {
+            eventTap.sdk(m, interrupted: interrupted)
+        }
 
         // A turn Toasty didn't start (a prompt sent through Remote Control):
         // show it as working, like one typed here.
@@ -1336,6 +1352,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             var list = rateLimits.filter { $0.type != limit.type }
             list.append(limit)
             rateLimits = list.sorted { $0.type < $1.type }
+            eventTap.usageChanged()
 
         case "command_lifecycle":
             // Claude Code took a prompt up (or dropped it): no longer waiting.

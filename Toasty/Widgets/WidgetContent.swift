@@ -26,7 +26,8 @@ struct WidgetContent: View {
         let size = WidgetSize(span: item.span, units: units)
         VStack(spacing: 0) {
             if item.collapsed || headerOnly {
-                WidgetHeader(kind: item.kind)
+                WidgetHeader(kind: item.kind, title: item.kind == .custom ? item.title : nil,
+                             symbol: item.kind == .custom ? item.symbol : nil)
             } else {
                 switch item.kind {
                 case .git: GitWidget(workspace: workspace, changes: workspace.changes, size: size)
@@ -37,6 +38,7 @@ struct WidgetContent: View {
                 case .files: FilesWidget(workspace: workspace, item: item)
                 case .terminal: TerminalWidget(workspace: workspace, item: item)
                 case .actions: ActionsWidget(workspace: workspace, item: item)
+                case .custom: CustomWidgetContent(workspace: workspace, item: item)
                 }
             }
         }

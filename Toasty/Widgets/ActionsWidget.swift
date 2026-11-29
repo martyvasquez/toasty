@@ -714,7 +714,7 @@ final class ActionRunner: ObservableObject {
 
     /// Types the command once the shell has drawn its prompt (typed before,
     /// the terminal echoes it and the shell prints it again).
-    private static func type(_ command: String, into terminal: TerminalView, tries: Int = 60) {
+    static func type(_ command: String, into terminal: TerminalView, tries: Int = 60) {
         let ready = !terminal.vt.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         guard ready || tries == 0 else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { type(command, into: terminal, tries: tries - 1) }

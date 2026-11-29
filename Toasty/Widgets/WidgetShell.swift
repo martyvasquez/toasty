@@ -101,16 +101,25 @@ struct WidgetShellBackground: View {
 struct WidgetHeader<Status: View>: View {
     let kind: WidgetKind
     var title: String?
+    /// A custom widget's own symbol, or its icon (a picture in its folder).
+    var symbol: String?
+    var icon: NSImage?
     @ViewBuilder var status: () -> Status
     @Environment(\.widget) private var widget
 
     var body: some View {
         // The same at every size: Small included.
         HStack(spacing: Theme.Space.s) {
-            Image(systemName: kind.symbol)
-                .font(.toasty(Theme.Size.meta))
-                .foregroundStyle(.secondary)
-                .frame(width: 14)
+            Group {
+                if let icon {
+                    Image(nsImage: icon).resizable().scaledToFit().frame(width: 14, height: 14)
+                } else {
+                    Image(systemName: symbol ?? kind.symbol)
+                        .font(.toasty(Theme.Size.meta))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 14)
             Text(title ?? kind.title)
                 .font(.toasty(Theme.Size.control, .medium))
                 .lineLimit(1)
@@ -132,8 +141,8 @@ struct WidgetHeader<Status: View>: View {
 }
 
 extension WidgetHeader where Status == EmptyView {
-    init(kind: WidgetKind, title: String? = nil) {
-        self.init(kind: kind, title: title, status: { EmptyView() })
+    init(kind: WidgetKind, title: String? = nil, symbol: String? = nil) {
+        self.init(kind: kind, title: title, symbol: symbol, status: { EmptyView() })
     }
 }
 

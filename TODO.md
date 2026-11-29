@@ -59,6 +59,30 @@ that, so any change to the defaults only reaches new users.
 - **Stale test**: `WidgetLayoutTests.savedTerminalWidgetsAreDropped`
   expects Terminal out of the gallery, but it's back as an experiment.
 
+## Custom widgets (trying it, 2026-11-29; branch `custom-widgets`)
+
+Widgets you make yourself: a folder in Toasty's Widgets folder with a
+`widget.json` and a script in any language; Toasty runs it on events and
+draws the JSON it prints with the widget kit. Code in `Toasty/Widgets/Custom`;
+the rest of the app knows it as `WidgetKind.custom` + `WidgetItem.custom`.
+The guide for widget makers is the "Making Your Own Toasty Widgets" doc. The
+user's calls: native widgets untouched; loose by design (two users), so
+internet is one Allow per widget, no host lists; widgets see full prompts and
+replies; many runtimes; every event documented with an example; agents get a
+skill, AGENTS.md/CLAUDE.md and the `toasty-widget` tool (docs, schema,
+events, run, check, render).
+
+- **`run` action** opens a new terminal tab; the guide's first idea was a
+  terminal inside the widget, like Actions. Do it if he wants it.
+- **Render fidelity**: `toasty-widget render` draws the real views offscreen
+  (NSHostingView + cacheDisplay); repeating effects are caught mid-animation
+  and the progress spinner isn't drawn.
+- **The Debug build installs the skill too** (`~/.claude/skills/toasty-widget`,
+  pointing at Toasty Debug's folder and `toasty-widget-debug`); the release
+  app rewrites it at launch once this ships, unless it was edited.
+- **Not yet**: web views, installing a widget from a link, widgets acting as
+  hooks (blocking tools), `secret` options per widget rather than per placement.
+
 ## Actions widget (trying it, 2026-11-28; branch `actions-widget`)
 
 A widget of the project's commands (a friend's idea: deploy staging,

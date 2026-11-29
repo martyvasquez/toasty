@@ -5,6 +5,11 @@ import AppKit
 // shells get the default back (PTYProcess).
 signal(SIGPIPE, SIG_IGN)
 
+// `toasty-widget` (CustomWidgetTool): a command, not the app.
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--widget-tool" {
+    exit(CustomWidgetTool.main(Array(CommandLine.arguments.dropFirst(2))))
+}
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

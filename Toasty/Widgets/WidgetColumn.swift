@@ -6,22 +6,35 @@ import SwiftUI
 @MainActor final class WidgetGalleryModel: ObservableObject {
     static let shared = WidgetGalleryModel()
     @Published var kind: WidgetKind = .git
+    /// With `kind` `.custom`: which of your widgets.
+    @Published var custom: String?
     @Published var preset: WidgetPreset = .medium
     /// Where it goes, when dragged somewhere other than the first free place.
     @Published var placed: WidgetItem?
 
     /// Where the new widget goes on `layout`, nil when there's no room.
     func target(in layout: WidgetLayout) -> WidgetItem? {
-        if let placed, placed.kind == kind, placed.preset == effectivePreset,
+        if let placed, placed.kind == kind, placed.custom == custom, placed.preset == effectivePreset,
            layout.moving(placed, toTop: placed.row, track: placed.track) != nil {
             return placed
         }
-        return layout.placement(for: kind, preset: effectivePreset)
+        guard var item = layout.placement(for: kind, preset: effectivePreset) else { return nil }
+        if kind == .custom {
+            item.custom = custom
+            item.fitsContent = item.canFit
+        }
+        return item
+    }
+
+    /// The sizes the chosen widget offers.
+    var presets: [WidgetPreset] {
+        kind == .custom ? CustomWidgets.shared.definition(custom)?.sizes ?? [.small, .medium, .large] : kind.presets
     }
 
     var effectivePreset: WidgetPreset {
-        if kind.presets.contains(preset) { return preset }
-        return kind.presets.contains(.medium) ? .medium : kind.presets[0]
+        let presets = presets
+        if presets.contains(preset) { return preset }
+        return presets.contains(.medium) ? .medium : presets[0]
     }
 
     func open(kind: WidgetKind? = nil) {
@@ -547,7 +560,7 @@ private struct WidgetSlotView: View {
             }
             .overlay(alignment: .bottom) {
                 // Fixed or Fit, straddling the bottom edge.
-                if editing, item.kind.canFit, item.span == 2, !slot.headerOnly, resizeBy == nil, moveBy == nil {
+                if editing, item.canFit, item.span == 2, !slot.headerOnly, resizeBy == nil, moveBy == nil {
                     WidgetHeightSwitch(fits: item.fitsContent) { setFits($0) }
                         .offset(y: 11)
                         .transition(.opacity)
@@ -570,6 +583,7 @@ private struct WidgetSlotView: View {
         switch item.kind {
         case .system: SystemOptionsView(item: item) { o in update { $0.system = o } }
         case .usage: UsageOptionsView(item: item) { o in update { $0.usage = o } }
+        case .custom: CustomWidgetOptionsView(item: item) { id, v in update { $0.customOptions[id] = v } }
         default: EmptyView()
         }
     }
@@ -583,21 +597,25 @@ private struct WidgetSlotView: View {
 
     @ViewBuilder private var widgetMenu: some View {
         if item.hasOptions {
-            Button("\(item.kind.title) Options…") { showingOptions = true }
+            Button("\(item.title) Options…") { showingOptions = true }
             Divider()
         }
-        ForEach(item.kind.presets) { p in
+        ForEach(item.presets) { p in
             Button(p.title) { apply(layout.applyingPreset(p, to: item.id), animation: Theme.Widget.crossfade) }
                 .disabled(!layout.allows(p, for: item.id) || (item.preset == p && !item.collapsed))
         }
         Button(item.collapsed ? "Expand" : "Collapse") { apply(layout.togglingCollapse(item.id), animation: Theme.Widget.settle) }
-        if item.kind.canFit, item.span == 2 {
+        if item.canFit, item.span == 2 {
             Divider()
             Picker("Height", selection: Binding(get: { item.fitsContent }, set: { setFits($0) })) {
                 Text("Fixed").tag(false)
                 Text("Fit to Content").tag(true)
             }
             .pickerStyle(.inline)
+        }
+        if item.kind == .custom {
+            Divider()
+            CustomWidgetMenu(item: item, workspace: workspace)
         }
         Divider()
         Button("Remove Widget") { remove() }
@@ -725,7 +743,7 @@ private struct WidgetSlotView: View {
             let height = WidgetGrid.height(now.units)
             let grown = layout.resizing(w0.id, span: 2, track: 0, units: now.units + 1)?.first { $0.id == w0.id }?.units ?? now.units
             if h > height, grown <= now.units { out.height = give(h - height) }
-            if h < height, now.units <= now.kind.minUnits { out.height = give(h - height) }
+            if h < height, now.units <= now.minUnits { out.height = give(h - height) }
         }
         return out
     }

@@ -58,7 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ClaudeSetup.checkAtLaunch()
         // Updates: an hourly check; one installs when Toasty quits.
         Updater.shared.start()
-        DispatchQueue.global(qos: .utility).async { CommandLineTool.updateIfInstalled() }
+        DispatchQueue.global(qos: .utility).async {
+            CommandLineTool.updateIfInstalled()
+            // What agents need to write custom widgets.
+            CustomWidgetSetup.install()
+        }
         NSApp.activate()
     }
 
