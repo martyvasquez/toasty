@@ -63,6 +63,16 @@ enum MainMenu {
         // Text selected in a conversation, into the next message as a quote.
         edit.addItem(item("Quote in Reply", #selector(ClaudeOutputTextView.quoteSelection(_:)), "'"))
         edit.addItem(.separator())
+        // In the conversation shown (ClaudeFind).
+        let find = NSMenu(title: "Find")
+        find.addItem(item("Find…", #selector(W.findInConversation(_:)), "f"))
+        find.addItem(item("Find Next", #selector(W.findNextInConversation(_:)), "g"))
+        find.addItem(item("Find Previous", #selector(W.findPreviousInConversation(_:)), "G"))
+        find.addItem(item("Use Selection for Find", #selector(W.useSelectionForFind(_:)), "e"))
+        let findItem = NSMenuItem(title: "Find", action: nil, keyEquivalent: "")
+        findItem.submenu = find
+        edit.addItem(findItem)
+        edit.addItem(.separator())
         edit.addItem(withTitle: "Clear Terminal", action: #selector(TerminalView.clearTerminal(_:)), keyEquivalent: "k")
         edit.addItem(.separator())
         edit.addItem(DictationController.menu())

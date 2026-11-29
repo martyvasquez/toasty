@@ -17,6 +17,13 @@ struct ClaudeConversationView: View {
             // into the safe area, past the fade) with the fade on that edge.
             .clipped()
             .overlay(alignment: .top) { HeaderFade() }
+            // ⌘F: under the tab row, at the transcript's trailing edge.
+            .overlay(alignment: .topTrailing) {
+                ClaudeFindBar(find: conversation.find)
+                    .padding(.top, Theme.Space.s)
+                    .padding(.trailing, Theme.Space.m)
+                    .animation(.easeOut(duration: 0.15), value: conversation.find.shown)
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ClaudeBottomArea(conversation: conversation)
                     .background(alignment: .top) { ComposerFade() }
@@ -206,6 +213,22 @@ struct ClaudeTranscript: View {
                     if conversation.revealItemID != nil { reveal(proxy) } else { proxy.scrollTo("bottom", anchor: .bottom) }
                 }
             }
+            // Find: earlier rows are searched too, and going to a match
+            // stops following new output.
+            .onReceive(conversation.find.wantsAllRows) { query in
+                // Only when an earlier row has it: laying out a long
+                // conversation's every row takes a moment.
+                let all = rows
+                let hidden = all.prefix(max(0, all.count - limit))
+                let has = hidden.contains { row in
+                    switch row {
+                    case .item(let i): i.text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                    case .tools: false
+                    }
+                }
+                if has { limit = all.count }
+            }
+            .onReceive(conversation.find.willSeek) { following = false }
             .onChange(of: conversation.revealItemID) { _, id in
                 if id != nil { DispatchQueue.main.async { reveal(proxy) } }
             }

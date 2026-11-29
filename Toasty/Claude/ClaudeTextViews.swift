@@ -67,6 +67,8 @@ struct ClaudeRichTextView: NSViewRepresentable {
         view.quoteTarget = quoteTarget
         view.onPill = onPill
         handle?.view = view
+        ClaudeFind.register(view)
+        quoteTarget?.conversation?.find.textChanged()
         return view
     }
 
@@ -85,6 +87,7 @@ struct ClaudeRichTextView: NSViewRepresentable {
         if !valid.isEmpty { view.selectedRanges = valid.map { NSValue(range: $0) } }
         view.heights.removeAll()
         view.invalidateIntrinsicContentSize()
+        quoteTarget?.conversation?.find.textChanged()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ClaudeOutputTextView, context: Context) -> CGSize? {

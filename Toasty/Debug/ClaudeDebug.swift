@@ -123,6 +123,21 @@ enum ClaudeDebug {
             return nil
         }
 
+        // Find in the conversation: {"cmd":"find","query":"…","action":"show|next|previous|hide|state"}
+        DebugControl.register("find") { cmd in
+            let f = try conv().find
+            if let q = cmd["query"] as? String { f.show(); f.query = q }
+            switch cmd["action"] as? String ?? "state" {
+            case "show": f.show()
+            case "next": f.next()
+            case "previous": f.previous()
+            case "hide": f.hide()
+            default: break
+            }
+            return ["shown": f.shown, "query": f.query, "count": f.count, "current": f.current ?? -1,
+                    "lastSearchSeconds": f.lastRefreshSeconds]
+        }
+
         // Show a Markdown file as if Claude had replied with it.
         DebugControl.register("render") { cmd in
             guard let path = cmd["path"] as? String,

@@ -232,6 +232,13 @@ final class ClaudeConversation: ObservableObject, Identifiable {
 
     var isSelected: Bool { workspace?.selected === self }
 
+    /// Find in the conversation (⌘F).
+    lazy var find: ClaudeFind = {
+        let f = ClaudeFind()
+        f.conversation = self
+        return f
+    }()
+
     /// A name the user gave the tab, if any. It also becomes the session's
     /// name in Claude Code (what other sessions call it).
     @Published var customTitle: String? {

@@ -623,6 +623,30 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
         if let id = store.activeID { store.requestRemoveWorktree(id) }
     }
 
+    // MARK: Find (⌘F)
+
+    /// The conversation on screen, when it's what the column shows (not a
+    /// file, diff, terminal or browser tab).
+    private var shownConversation: ClaudeConversation? {
+        guard let w = store.active, let c = w.selected, !w.browserShown, w.shownTabTerminalID == nil,
+              w.diffFile == nil, w.viewedFile == nil else { return nil }
+        return c
+    }
+
+    @objc func findInConversation(_ sender: Any?) { shownConversation?.find.show() }
+    @objc func findNextInConversation(_ sender: Any?) { shownConversation?.find.next() }
+    @objc func findPreviousInConversation(_ sender: Any?) { shownConversation?.find.previous() }
+
+    /// ⌘E: the text selected (in the transcript, the composer, anywhere
+    /// text is selected) becomes what's found.
+    @objc func useSelectionForFind(_ sender: Any?) {
+        guard let find = shownConversation?.find, let view = window?.firstResponder as? NSTextView,
+              let storage = view.textStorage else { return }
+        let r = view.selectedRange()
+        guard r.length > 0, NSMaxRange(r) <= storage.length else { return }
+        find.use((storage.string as NSString).substring(with: r))
+    }
+
     @objc func closeWorkspace(_ sender: Any?) {
         if let id = store.activeID { store.requestClose(id) }
     }
@@ -692,6 +716,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
             item.isHidden = !PreviewSettings.shared.enabled
             item.title = PreviewSettings.shared.fillsWindow && w?.browserShown == true ? "Show Workspaces and Widgets" : "Fill Window with Browser"
             return !item.isHidden && w?.browserShown == true
+        case #selector(findInConversation(_:)), #selector(findNextInConversation(_:)),
+             #selector(findPreviousInConversation(_:)):
+            return shownConversation != nil
+        case #selector(useSelectionForFind(_:)):
+            return shownConversation != nil && (window?.firstResponder as? NSTextView).map { $0.selectedRange().length > 0 } == true
         case #selector(newTerminal(_:)), #selector(renameWorkspace(_:)),
              #selector(openWorkspaceInFinder(_:)), #selector(closeWorkspace(_:)):
             return w != nil
