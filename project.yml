@@ -31,6 +31,7 @@ targets:
         excludes:
           - "Resources/Bridge/*"
           - "Resources/SpeechModels/*"
+          - "Resources/ShellIntegration/**"
       # The Node bridge and the vendored Agent SDK are copied as plain files
       # (folder reference) into Contents/Resources/Bridge.
       - path: Toasty/Resources/Bridge
@@ -39,6 +40,11 @@ targets:
       # Dictation's speech models (fetched by scripts/fetch-speech-models.sh,
       # gitignored), copied into Contents/Resources/SpeechModels.
       - path: Toasty/Resources/SpeechModels
+        type: folder
+        buildPhase: resources
+      # Shell integration scripts (zsh, fish), copied as plain files into
+      # Contents/Resources/ShellIntegration (see ShellIntegration.swift).
+      - path: Toasty/Resources/ShellIntegration
         type: folder
         buildPhase: resources
     dependencies:

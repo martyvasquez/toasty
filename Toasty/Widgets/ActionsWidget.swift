@@ -712,10 +712,18 @@ final class ActionRunner: ObservableObject {
         Self.type(action.command, into: session.view.terminal)
     }
 
-    /// Types the command once the shell has drawn its prompt (typed before,
-    /// the terminal echoes it and the shell prints it again).
-    static func type(_ command: String, into terminal: TerminalView, tries: Int = 60) {
-        let ready = !terminal.vt.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    /// Types the command once the shell is reading what's typed. Typed
+    /// sooner, some setups lose it (a startup file that reads a key, fish's
+    /// terminal queries), and others echo it and then print it again.
+    /// Ready: the shell's integration says input starts (zsh, fish), or the
+    /// line editor has turned on bracketed paste, which it does only while
+    /// reading a line (zsh, bash 5.1+, fish). A shell without the
+    /// integration may never do either (macOS's bash 3.2): for it, the
+    /// prompt being drawn will do. After 15 seconds it types anyway.
+    static func type(_ command: String, into terminal: TerminalView, tries: Int = 300) {
+        let ready = terminal.isAwaitingInput || terminal.vt.mode(2004)
+            || (!terminal.hasShellIntegration
+                && !terminal.vt.plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         guard ready || tries == 0 else {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { type(command, into: terminal, tries: tries - 1) }
             return

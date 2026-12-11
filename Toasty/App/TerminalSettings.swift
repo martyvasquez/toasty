@@ -69,6 +69,7 @@ extension View {
 struct TerminalSettingsView: View {
     @ObservedObject private var layout = TerminalLayoutSettings.shared
     @ObservedObject private var cursor = TerminalCursorSetting.shared
+    @AppStorage(ShellIntegration.enabledKey) private var shellIntegration = true
 
     var body: some View {
         Form {
@@ -109,6 +110,13 @@ struct TerminalSettingsView: View {
                 Toggle("Blink the cursor", isOn: $cursor.blink)
             } footer: {
                 Text("While a terminal has focus, as in Terminal and Ghostty. Off, it blinks only when the program in it asks.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Section {
+                Toggle("Shell integration", isOn: $shellIntegration)
+            } footer: {
+                Text("Lets zsh and fish tell Toasty when they're ready for a command, so an action runs the moment its shell is. Your own startup files load as before. Takes effect in new terminals.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

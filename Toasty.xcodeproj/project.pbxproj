@@ -12,6 +12,7 @@
 		047E06E01E14C3D82252DAD3 /* TextPipeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 953B4EC2E8F32D9B902082DE /* TextPipeline.swift */; };
 		054D4478121053B58694BD4D /* ExternalEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC88AC37DB6ACA36E634603C /* ExternalEditor.swift */; };
 		05BD9601146F1F9719FC368C /* ClaudeQuotes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803E3DF779A268AB3107EAF9 /* ClaudeQuotes.swift */; };
+		0753A39D3203EE44B41BD140 /* ShellIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C6033655A24EF052E6C133 /* ShellIntegration.swift */; };
 		0953ACD5224F7B6605CF1233 /* TerminalSprites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9311817626D412A87AA47552 /* TerminalSprites.swift */; };
 		0E2198C98D082DDE7F64CCAB /* ProcessTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E3FFEB3573EADFFC0226BC /* ProcessTable.swift */; };
 		0F30004D432418E82D43BAD6 /* CaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7264BFB81D294589F2773124 /* CaptureTests.swift */; };
@@ -87,6 +88,7 @@
 		810F05E5628D52043ACA62B8 /* KeyboardShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A97DF3CFA988D518C8A2490B /* KeyboardShortcuts.swift */; };
 		8301E422BC5E1BB1005B1963 /* TerminalWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206C05658B6EB627A54F0D1E /* TerminalWidget.swift */; };
 		83FFA2B82AB965597303CD55 /* SidebarHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 944191F92E33894586D21416 /* SidebarHandle.swift */; };
+		853FC428D103031325C9773D /* ShellIntegration in Resources */ = {isa = PBXBuildFile; fileRef = 83EFCC50BE0D098A76702403 /* ShellIntegration */; };
 		8564E49059338213553F5F29 /* DictationDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = 662BABDF0CE9D1BACB40CDDF /* DictationDebug.swift */; };
 		88B35CC67C795C3CAA432EA4 /* DictationSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 044EC2205DB30FAFEDB1F70B /* DictationSettings.swift */; };
 		8905A680FA47042672972DFD /* ClaudeConversationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEF18C42EDAF14F5AFAD03EE /* ClaudeConversationView.swift */; };
@@ -226,6 +228,7 @@
 		64890A3F04ACB6E7BF086D88 /* PTY.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PTY.swift; sourceTree = "<group>"; };
 		64C449C667888064F9F12A10 /* VT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VT.swift; sourceTree = "<group>"; };
 		64C4D1DA3C7A21F286EE8D53 /* KeyCodes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyCodes.swift; sourceTree = "<group>"; };
+		64C6033655A24EF052E6C133 /* ShellIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellIntegration.swift; sourceTree = "<group>"; };
 		662BABDF0CE9D1BACB40CDDF /* DictationDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationDebug.swift; sourceTree = "<group>"; };
 		6927A423E7E99E5F0D72EB08 /* WorkspaceSidebarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceSidebarView.swift; sourceTree = "<group>"; };
 		6DECF3C8E03F7A434A2FA30C /* ClaudeSetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeSetupTests.swift; sourceTree = "<group>"; };
@@ -242,6 +245,7 @@
 		803E3DF779A268AB3107EAF9 /* ClaudeQuotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeQuotes.swift; sourceTree = "<group>"; };
 		8267153271BF3718002C2343 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		83AF1655339EAD2FC84D3CC0 /* CustomWidgetContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomWidgetContent.swift; sourceTree = "<group>"; };
+		83EFCC50BE0D098A76702403 /* ShellIntegration */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ShellIntegration; path = Toasty/Resources/ShellIntegration; sourceTree = SOURCE_ROOT; };
 		88842989D41DAAD1748343EE /* DictationConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictationConfig.swift; sourceTree = "<group>"; };
 		8ABA43D749D93D0E19C717F6 /* DevVocabulary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevVocabulary.swift; sourceTree = "<group>"; };
 		8D8F9431C9E6D4EE4FCF89FE /* TerminalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSettings.swift; sourceTree = "<group>"; };
@@ -391,6 +395,7 @@
 				46AACC525014FD188E135CFC /* Acknowledgements.txt */,
 				FDD4FA67F476B51448A8EB66 /* Assets.xcassets */,
 				326FC85C18EB90E86334C2F6 /* Bridge */,
+				83EFCC50BE0D098A76702403 /* ShellIntegration */,
 				AAFDD6D5C02551210E270F85 /* SpeechModels */,
 				FD5208B6D881C79977926E54 /* Bridge */,
 			);
@@ -475,6 +480,7 @@
 			children = (
 				64C4D1DA3C7A21F286EE8D53 /* KeyCodes.swift */,
 				64890A3F04ACB6E7BF086D88 /* PTY.swift */,
+				64C6033655A24EF052E6C133 /* ShellIntegration.swift */,
 				F27278907AA55A2FF70B1DB4 /* TerminalRenderer.swift */,
 				D608974EF68852F5E90292F3 /* TerminalSession.swift */,
 				9311817626D412A87AA47552 /* TerminalSprites.swift */,
@@ -794,6 +800,7 @@
 				B7F0FB9F1258B0B03E206081 /* Acknowledgements.txt in Resources */,
 				AC9DFC4D667B3EF0DACDCE40 /* Assets.xcassets in Resources */,
 				B8A7E2BEF7397740BED13E40 /* Bridge in Resources */,
+				853FC428D103031325C9773D /* ShellIntegration in Resources */,
 				5044C8F9C7B16559001A2B48 /* SpeechModels in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -884,6 +891,7 @@
 				20269D1700BC605AB731984E /* ScreenshotDebug.swift in Sources */,
 				72B35C923E6E7BBD19F19BC3 /* ServiceProvider.swift in Sources */,
 				74AD96205B972C48FB67E2B3 /* SettingsWindow.swift in Sources */,
+				0753A39D3203EE44B41BD140 /* ShellIntegration.swift in Sources */,
 				83FFA2B82AB965597303CD55 /* SidebarHandle.swift in Sources */,
 				CA38B043EB3850A76D91B054 /* SpaceSwitcher.swift in Sources */,
 				F3EDEAA0B2C742A331699A9C /* SpeechEngine.swift in Sources */,

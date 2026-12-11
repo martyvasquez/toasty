@@ -18,6 +18,12 @@ final class TerminalView: NSView, NSTextInputClient, NSMenuItemValidation, Obser
     @Published private(set) var pwd = ""
     /// Called on the main thread when the shell exits.
     var onExit: ((Int32) -> Void)?
+    /// The shell is at its prompt reading what's typed, as its shell
+    /// integration (OSC 133) says: from "input starts" until a command
+    /// starts. Always false in a shell without the integration.
+    private(set) var isAwaitingInput = false
+    /// Toasty started this shell with its shell integration (zsh, fish).
+    private(set) var hasShellIntegration = false
     /// Scrollback changed: (total rows, first visible row, visible rows).
     var onScrollbar: ((GhosttyTerminalScrollbar) -> Void)?
 
@@ -49,6 +55,16 @@ final class TerminalView: NSView, NSTextInputClient, NSMenuItemValidation, Obser
         vt.onPwdChanged = { [weak self] in
             DispatchQueue.main.async { guard let self else { return }; self.pwd = self.vt.pwd }
         }
+        vt.onSemanticPrompt = { [weak self] kind in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                switch kind {
+                case GHOSTTY_SEMANTIC_PROMPT_INPUT_START: self.isAwaitingInput = true
+                case GHOSTTY_SEMANTIC_PROMPT_OUTPUT_START, GHOSTTY_SEMANTIC_PROMPT_COMMAND_END: self.isAwaitingInput = false
+                default: break
+                }
+            }
+        }
         start(cwd: cwd, command: command, shell: shell)
     }
 
@@ -57,7 +73,11 @@ final class TerminalView: NSView, NSTextInputClient, NSMenuItemValidation, Obser
     private func start(cwd: String, command: String?, shell: String) {
         let cw = UInt16(renderer.font.cellWidth.rounded()), ch = UInt16(renderer.font.cellHeight)
         do {
-            let pty = try PTYProcess(shell: shell, cwd: cwd, environment: PTYProcess.environment(),
+            var environment = PTYProcess.environment()
+            // An interactive shell gets Toasty's shell integration (a
+            // command run in a shell doesn't need it).
+            if command == nil { hasShellIntegration = ShellIntegration.apply(to: &environment, shell: shell) }
+            let pty = try PTYProcess(shell: shell, cwd: cwd, environment: environment,
                                      cols: cols, rows: rows, cellWidth: cw, cellHeight: ch, command: command)
             let vt = self.vt
             vt.onWritePTY = { [weak pty] data in pty?.write(data) }

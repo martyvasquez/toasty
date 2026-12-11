@@ -31,6 +31,9 @@ nonisolated final class VTTerminal: @unchecked Sendable {
     var onTitleChanged: (@Sendable () -> Void)?
     var onPwdChanged: (@Sendable () -> Void)?
     var onBell: (@Sendable () -> Void)?
+    /// A shell integration mark (OSC 133): a prompt, input, a command's
+    /// output or its end. Called on the writing thread; hop to main.
+    var onSemanticPrompt: (@Sendable (GhosttySemanticPromptKind) -> Void)?
 
     /// Output arrived since the last frame was rendered.
     private var _outputPending = false
@@ -76,6 +79,10 @@ nonisolated final class VTTerminal: @unchecked Sendable {
             guard let ud else { return }
             Unmanaged<VTTerminal>.fromOpaque(ud).takeUnretainedValue().onBell?()
         }
+        let semanticPrompt: GhosttyTerminalSemanticPromptFn = { _, ud, event in
+            guard let ud, let event else { return }
+            Unmanaged<VTTerminal>.fromOpaque(ud).takeUnretainedValue().onSemanticPrompt?(event.pointee.kind)
+        }
         let xtversion: GhosttyTerminalXtversionFn = { _, _ in
             GhosttyString(ptr: VTTerminal.versionString.baseAddress, len: VTTerminal.versionString.count)
         }
@@ -84,6 +91,7 @@ nonisolated final class VTTerminal: @unchecked Sendable {
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_PWD_CHANGED, unsafeBitCast(pwd, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_BELL, unsafeBitCast(bell, to: UnsafeRawPointer.self))
         ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_XTVERSION, unsafeBitCast(xtversion, to: UnsafeRawPointer.self))
+        ghostty_terminal_set(terminal, GHOSTTY_TERMINAL_OPT_SEMANTIC_PROMPT, unsafeBitCast(semanticPrompt, to: UnsafeRawPointer.self))
     }
 
     nonisolated(unsafe) private static let versionString: UnsafeBufferPointer<UInt8> = {
