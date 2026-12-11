@@ -539,7 +539,11 @@ private struct ConversationTabItem: View {
         .frame(height: TabStyle.height)
         .background(TabBackground(selected: selected, hovering: hovering))
         .contentShape(Rectangle())
-        .onTapGesture { if !renaming { workspace.select(conversation) } }
+        // Double-click renames, as workspaces and headings do in the
+        // sidebar; the single click stays simultaneous so selecting a tab
+        // doesn't wait out the double-click interval.
+        .onTapGesture(count: 2) { if !renaming { renaming = true } }
+        .simultaneousGesture(TapGesture().onEnded { if !renaming { workspace.select(conversation) } })
         .overlay(alignment: .trailing) {
             TabCloseButton(visible: hovering && !renaming, help: "Close Tab (⌘W)") { workspace.requestClose(conversation) }
         }
