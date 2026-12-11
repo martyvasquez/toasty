@@ -269,6 +269,8 @@ struct ClaudeToolGroup: View {
 struct ClaudeToolInlineResult: View {
     @ObservedObject var item: ClaudeItem
     let cwd: String
+    /// The whole error, not its first three lines.
+    @State private var showsAll = false
 
     var body: some View {
         if item.resultIsError, let r = item.result {
@@ -277,14 +279,25 @@ struct ClaudeToolInlineResult: View {
                     .font(.toasty(Theme.Glyph.small, .semibold))
                     .foregroundStyle(Color(nsColor: .systemRed))
                     .frame(width: 12)
-                Text("\(ClaudeToolInfo.displayName(item.toolName)) \(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd)): ")
+                    .contentShape(Rectangle())
+                    // Open, the text takes clicks for selecting; the × closes it.
+                    .onTapGesture { if showsAll { withAnimation(.easeOut(duration: 0.18)) { showsAll = false } } }
+                let text = Text("\(ClaudeToolInfo.displayName(item.toolName)) \(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd)): ")
                     .foregroundStyle(.secondary)
-                + Text(r.trimmingCharacters(in: .whitespacesAndNewlines))
+                    + Text(r.trimmingCharacters(in: .whitespacesAndNewlines))
                     .foregroundStyle(Color(nsColor: .systemRed))
+                // Selectable text draws every line once clicked, whatever its
+                // line limit, over whatever follows; so the cut-short error
+                // isn't selectable, and a click shows all of it.
+                if showsAll {
+                    text.fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                } else {
+                    text.lineLimit(3)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showsAll = true } }
+                }
             }
             .font(.toasty(Theme.Size.meta))
-            .lineLimit(3)
-            .textSelection(.enabled)
         } else if ClaudeToolInfo.isEdit(item.toolName) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd))
@@ -383,11 +396,15 @@ struct ClaudeToolRow: View {
                 }
                 if expanded { details }
                 if item.resultIsError, !expanded, let r = item.result {
+                    // Not selectable: selectable text draws every line once
+                    // clicked, over what follows. A click opens the row,
+                    // whose Error block has all of it, selectable.
                     Text(r.trimmingCharacters(in: .whitespacesAndNewlines))
                         .font(.toasty(Theme.Size.meta, design: .monospaced))
                         .foregroundStyle(Color(nsColor: .systemRed))
                         .lineLimit(3)
-                        .textSelection(.enabled)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { expanded = true } }
                 }
             }
             .padding(.leading, nested ? 26 : 36)
