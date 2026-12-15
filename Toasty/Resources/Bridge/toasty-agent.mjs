@@ -187,6 +187,10 @@ async function start(msg) {
     // honors the user's promptSuggestionEnabled setting).
     promptSuggestions: true,
     canUseTool,
+    // Bypass Permissions can be chosen in the mode menu, as the CLI allows
+    // with --allow-dangerously-skip-permissions: sessions still start in the
+    // user's own default mode; this only lets them switch to it.
+    allowDangerouslySkipPermissions: true,
     // Claude Code leaves its Artifact tools out of SDK sessions unless asked
     // (the interactive CLI has them), and without them a claude.ai artifact
     // link can't be read. The user's own environment still decides.
