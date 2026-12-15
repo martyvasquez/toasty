@@ -1205,6 +1205,12 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         }
 
         switch m["type"] as? String {
+        case "conversation_reset":
+            // /clear: Claude Code dropped the conversation and starts a new
+            // session (its init follows with the new id). The tab starts
+            // over too.
+            guard live else { return }
+            clearTranscript()
         case "system":
             switch m["subtype"] as? String {
             case "init":
@@ -1614,6 +1620,16 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         return (name, (origin["body"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
+    /// After /clear: an empty tab. It keeps its name, as Claude Code gives
+    /// the new session the old one's.
+    private func clearTranscript() {
+        items.removeAll()
+        informational.removeAll()
+        suggestion = nil
+        revealItemID = nil
+        forkOrigin = nil
+    }
+
     /// Shows an error in the transcript (Toasty's own, e.g. a failed fork).
     func showError(_ text: String) { append(.error, text) }
 
@@ -1675,6 +1691,9 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             if line.range(of: Data("<command-name>/rename</command-name>".utf8)) != nil
                 || line.range(of: Data("Session renamed to:".utf8)) != nil,
                ["user", "system"].contains(entry["type"] as? String ?? "") { continue }
+            // The /clear that started this session: the tab shows it empty.
+            if entry["type"] as? String == "user",
+               line.range(of: Data("<command-name>/clear</command-name>".utf8)) != nil { continue }
             if entry["isMeta"] as? Bool == true, Self.peerMessage(entry) == nil { continue }
             if entry["isCompactSummary"] as? Bool == true { continue }
             switch entry["type"] as? String {
