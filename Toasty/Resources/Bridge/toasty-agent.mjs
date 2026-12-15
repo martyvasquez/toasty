@@ -286,7 +286,10 @@ async function handle(line) {
         break;
       case "set_permission_mode":
         try {
-          await q?.setPermissionMode(msg.mode);
+          // The mode now in effect, which isn't always the one asked for
+          // (absent when Claude Code doesn't say: the request stands).
+          const r = await q?.setPermissionMode(msg.mode);
+          if (r?.mode) out({ type: "permission_mode_set", mode: r.mode, requested: msg.mode });
         } catch (e) {
           // Refused: Toasty puts its menu back to the mode still in effect.
           out({ type: "permission_mode_refused", mode: msg.mode, previous: msg.previous, message: String(e?.message ?? e) });
