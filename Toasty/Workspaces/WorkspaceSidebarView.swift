@@ -161,6 +161,8 @@ private struct HeadingRow: View {
     @State private var menuOpen = false
 
     @State private var draft = ""
+    /// The name when renaming began: Escape puts it back.
+    @State private var original = ""
     @FocusState private var fieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var icons = HeadingIcons.shared
@@ -198,9 +200,10 @@ private struct HeadingRow: View {
                             .textFieldStyle(.plain)
                             .focused($fieldFocused)
                             .onSubmit(commit)
-                            .onExitCommand { store.renamingID = nil }
+                            .onExitCommand { cancelRename() }
                             .onAppear {
                                 draft = heading.name
+                                original = heading.name
                                 DispatchQueue.main.async { fieldFocused = true }
                             }
                             .onChange(of: fieldFocused) { _, focused in if !focused && isRenaming { commit() } }
@@ -276,6 +279,11 @@ private struct HeadingRow: View {
             Divider()
             Button("Remove Heading") { store.removeHeading(heading.id) }
         }
+        // Renaming ended some other way (a click on a workspace, another
+        // rename): what was typed is kept, as Return or clicking off keeps it.
+        .onChange(of: isRenaming) { was, now in
+            if was && !now && draft != original { store.setHeadingName(draft, for: heading.id) }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -300,6 +308,12 @@ private struct HeadingRow: View {
 
     private func commit() {
         store.setHeadingName(draft, for: heading.id)
+        original = draft
+        store.renamingID = nil
+    }
+
+    private func cancelRename() {
+        draft = original
         store.renamingID = nil
     }
 }
@@ -333,6 +347,8 @@ private struct WorkspaceRow: View {
     @ObservedObject private var activity: Activity = .shared
 
     @State private var draft = ""
+    /// The name when renaming began: Escape puts it back.
+    @State private var original = ""
     @FocusState private var fieldFocused: Bool
 
     private var isActive: Bool { store.activeID == workspace.id }
@@ -370,9 +386,10 @@ private struct WorkspaceRow: View {
                         .font(nameFont)
                         .focused($fieldFocused)
                         .onSubmit(commit)
-                        .onExitCommand { store.renamingID = nil }
+                        .onExitCommand { cancelRename() }
                         .onAppear {
                             draft = workspace.name
+                            original = workspace.name
                             DispatchQueue.main.async { fieldFocused = true }
                         }
                         .onChange(of: fieldFocused) { _, focused in if !focused && isRenaming { commit() } }
@@ -489,6 +506,11 @@ private struct WorkspaceRow: View {
                 Button("Close Workspace") { store.requestClose(workspace.id) }
             }
         }
+        // Renaming ended some other way (a click on another workspace,
+        // another rename): what was typed is kept.
+        .onChange(of: isRenaming) { was, now in
+            if was && !now && draft != original { store.setName(draft, for: workspace.id) }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isActive ? [.isButton, .isSelected] : .isButton)
     }
@@ -559,6 +581,12 @@ private struct WorkspaceRow: View {
 
     private func commit() {
         store.setName(draft, for: workspace.id)
+        original = draft
+        store.renamingID = nil
+    }
+
+    private func cancelRename() {
+        draft = original
         store.renamingID = nil
     }
 }
