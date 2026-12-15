@@ -89,7 +89,12 @@ struct ClaudePermissionPrompt: View {
     @ViewBuilder private var preview: some View {
         switch request.toolName {
         case "Bash":
-            ClaudeCodeBlock(language: "bash", code: input["command"] as? String ?? "", compact: true)
+            // Capped, as the other previews: the card sits over the composer,
+            // outside the transcript's scrolling, so a long command (a script
+            // in a heredoc) would push its buttons out of the window.
+            HuggingScrollView(maxHeight: 260) {
+                ClaudeCodeBlock(language: "bash", code: input["command"] as? String ?? "", compact: true)
+            }
         case "Edit", "MultiEdit", "Write":
             VStack(alignment: .leading, spacing: 4) {
                 Text(ClaudeToolInfo.summary(request.toolName, input, cwd: conversation.cwd))
