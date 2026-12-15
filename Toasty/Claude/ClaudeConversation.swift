@@ -830,9 +830,10 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     }
 
     func setPermissionMode(_ mode: String) {
+        let previous = permissionMode
         permissionMode = mode
         eventTap.modeChanged(mode)
-        send(["type": "set_permission_mode", "mode": mode])
+        send(["type": "set_permission_mode", "mode": mode, "previous": previous])
     }
 
     /// Auto mode was available when the session started (it's the user's
@@ -1081,6 +1082,14 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             } else {
                 remoteControl = .off
             }
+        case "permission_mode_refused":
+            // Claude Code kept its mode: the menu shows it again (unless
+            // another mode was chosen since), and says why.
+            if let mode = message["mode"] as? String, permissionMode == mode,
+               let previous = message["previous"] as? String {
+                noteModeChange(previous)
+            }
+            append(.error, message["message"] as? String ?? "Claude Code couldn't change the permission mode.")
         case "error":
             append(.error, message["message"] as? String ?? "Unknown error")
             if message["fatal"] as? Bool == true { setPhase(.idle) }

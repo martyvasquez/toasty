@@ -285,7 +285,12 @@ async function handle(line) {
         await q?.setModel(msg.model);
         break;
       case "set_permission_mode":
-        await q?.setPermissionMode(msg.mode);
+        try {
+          await q?.setPermissionMode(msg.mode);
+        } catch (e) {
+          // Refused: Toasty puts its menu back to the mode still in effect.
+          out({ type: "permission_mode_refused", mode: msg.mode, previous: msg.previous, message: String(e?.message ?? e) });
+        }
         break;
       case "set_mcp_servers": {
         // Settings ▸ Browser changed mid-session: replaces Toasty's servers
