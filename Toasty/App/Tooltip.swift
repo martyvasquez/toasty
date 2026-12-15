@@ -233,16 +233,23 @@ struct TooltipView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.xs + Theme.Space.xxs) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.l) {
+            // One gap between the title and its shortcut, as textWidth
+            // measures (an HStack's spacing would put one on each side of
+            // the spacer, and a title without a detail line to widen the
+            // box would wrap, a word broken over two lines).
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
                 Text(tooltip.title)
                     .font(.toasty(Theme.Size.control, tooltip.plain ? .regular : .bold))
                     .foregroundStyle(.primary)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
                 if let shortcut = tooltip.shortcut {
+                    Spacer(minLength: Theme.Space.l)
                     Text(shortcut)
                         .font(.toasty(Theme.Size.control, .semibold))
                         .foregroundStyle(Color.primary.opacity(Theme.Tooltip.secondaryOpacity))
+                        .fixedSize()
+                } else {
+                    Spacer(minLength: 0)
                 }
             }
             if let detail = tooltip.detail {
