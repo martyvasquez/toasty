@@ -843,6 +843,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     /// The mode changed on Claude Code's side (e.g. after approving a plan).
     func noteModeChange(_ mode: String) {
         permissionMode = mode
+        if mode == "auto" { autoModeAvailable = true }
         eventTap.modeChanged(mode)
     }
 
@@ -1085,9 +1086,9 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         case "permission_mode_set":
             // Claude Code's answer: the mode in effect, which can differ from
             // the one chosen. Shown, unless another mode was chosen since.
-            if let mode = message["mode"] as? String, let requested = message["requested"] as? String,
-               permissionMode == requested, mode != requested {
-                noteModeChange(mode)
+            if let mode = message["mode"] as? String, let requested = message["requested"] as? String {
+                if mode == "auto" { autoModeAvailable = true }  // known to work now (⇧⇥, plan approval)
+                if permissionMode == requested, mode != requested { noteModeChange(mode) }
             }
         case "permission_mode_refused":
             // Claude Code kept its mode: the menu shows it again (unless

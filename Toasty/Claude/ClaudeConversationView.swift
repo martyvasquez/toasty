@@ -1568,10 +1568,10 @@ struct ClaudeModeMenu: View {
 
     var body: some View {
         let current = Self.modes.first { $0.id == conversation.permissionMode }
-        let available = Self.modes.filter {
-            $0.id != "auto" || conversation.autoModeAvailable || conversation.permissionMode == "auto"
-        }
-        ClaudePopUp(items: available.map { mode in
+        // Every mode, Auto included: an account without Auto is told why
+        // when it picks it, and the menu goes back to the mode in effect.
+        // (⇧⇥ and plan approval offer Auto only once it's known to work.)
+        ClaudePopUp(items: Self.modes.map { mode in
             .init(title: mode.title, symbol: mode.icon, checked: mode.id == conversation.permissionMode) {
                 conversation.setPermissionMode(mode.id)
             }
