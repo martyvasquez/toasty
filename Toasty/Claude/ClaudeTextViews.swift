@@ -184,6 +184,10 @@ final class ClaudeOutputTextView: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = super.menu(for: event)
+        if let menu, let file = fileLink(at: convert(event.locationInWindow, from: nil)) {
+            addFileItems(for: file, to: menu)
+            return menu
+        }
         if let menu, quoteTarget != nil, !selectedText.isEmpty {
             let item = NSMenuItem(title: "Quote in Reply", action: #selector(quoteSelection(_:)), keyEquivalent: "'")
             item.target = self
@@ -193,7 +197,67 @@ final class ClaudeOutputTextView: NSTextView {
         return menu
     }
 
+    // MARK: File links
+
+    /// The file link under a point in the view, if any.
+    private func fileLink(at point: NSPoint) -> URL? {
+        guard let layout = layoutManager, let container = textContainer, let storage = textStorage,
+              storage.length > 0 else { return nil }
+        let p = NSPoint(x: point.x - textContainerOrigin.x, y: point.y - textContainerOrigin.y)
+        var fraction: CGFloat = 0
+        let glyph = layout.glyphIndex(for: p, in: container, fractionOfDistanceThroughGlyph: &fraction)
+        // Only when the point is on the glyph, not past the end of its line.
+        guard layout.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container).contains(p) else { return nil }
+        let index = layout.characterIndexForGlyph(at: glyph)
+        guard index < storage.length else { return nil }
+        let link = storage.attribute(.link, at: index, effectiveRange: nil)
+        let url = (link as? URL) ?? (link as? String).flatMap(URL.init(string:))
+        return url?.isFileURL == true ? url : nil
+    }
+
+    /// Open, Show in Finder and Copy Path for a file link, in place of the
+    /// text view's own link items.
+    private func addFileItems(for file: URL, to menu: NSMenu) {
+        for item in menu.items where item.title == "Open Link" || item.title == "Copy Link" {
+            menu.removeItem(item)
+        }
+        while menu.items.first?.isSeparatorItem == true { menu.removeItem(at: 0) }
+        let items = [("Open", #selector(openFileLink(_:))),
+                     ("Show in Finder", #selector(showFileLinkInFinder(_:))),
+                     ("Copy Path", #selector(copyFileLinkPath(_:)))]
+        for (i, (title, action)) in items.enumerated() {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = file
+            menu.insertItem(item, at: i)
+        }
+        if menu.items.count > items.count { menu.insertItem(.separator(), at: items.count) }
+    }
+
+    @objc private func openFileLink(_ sender: NSMenuItem) {
+        if let file = sender.representedObject as? URL { ClaudeFileLinks.open(file) }
+    }
+
+    @objc private func showFileLinkInFinder(_ sender: NSMenuItem) {
+        if let file = sender.representedObject as? URL { ClaudeFileLinks.showInFinder(file) }
+    }
+
+    @objc private func copyFileLinkPath(_ sender: NSMenuItem) {
+        guard let file = sender.representedObject as? URL else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(file.path, forType: .string)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        // ⌘-click a file link: show it in the Finder. (The text view
+        // itself takes ⌘-click for adding to a selection, never as a click
+        // on the link.)
+        let mods = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods == .command, event.clickCount == 1,
+           let file = fileLink(at: convert(event.locationInWindow, from: nil)) {
+            ClaudeFileLinks.showInFinder(file)
+            return
+        }
         super.mouseDown(with: event)  // tracks until the mouse is up
         updatePill()
     }

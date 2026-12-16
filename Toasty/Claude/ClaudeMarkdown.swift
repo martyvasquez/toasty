@@ -522,10 +522,16 @@ enum ClaudeMarkdown {
             }
             if intent.contains(.code) { attrs[.claudeInlineCode] = true }
             if let link = run.link {
-                attrs[.link] = link
-                if !link.isFileURL { ClaudeFileLinks.styleWebLink(&attrs) }
-            } else if intent.contains(.code), let file = ClaudeFileLinks.url(for: piece, cwd: style.cwd) {
+                // A link with no scheme (`[x](src/x.swift)`) is a file.
+                let file = link.scheme == nil
+                    ? ClaudeFileLinks.url(for: link.relativeString.removingPercentEncoding ?? link.relativeString, cwd: style.cwd)
+                    : nil
+                attrs[.link] = file ?? link
+                if file != nil || link.isFileURL { ClaudeFileLinks.styleFileLink(&attrs) }
+                else { ClaudeFileLinks.styleWebLink(&attrs) }
+            } else if intent.contains(.code), let file = ClaudeFileLinks.url(for: piece, cwd: style.cwd, folders: true) {
                 attrs[.link] = file
+                ClaudeFileLinks.styleFileLink(&attrs)
             }
 
             let isCode = intent.contains(.code)
@@ -573,27 +579,34 @@ enum ClaudeFileLinks {
         }
         for (range, url) in ranges where s.attribute(.link, at: range.location, effectiveRange: nil) == nil {
             s.addAttribute(.link, value: url, range: range)
-            if !url.isFileURL {
-                var attrs: [NSAttributedString.Key: Any] = [:]
-                styleWebLink(&attrs)
-                s.addAttributes(attrs, range: range)
-            }
+            var attrs: [NSAttributedString.Key: Any] = [:]
+            if url.isFileURL { styleFileLink(&attrs) } else { styleWebLink(&attrs) }
+            s.addAttributes(attrs, range: range)
         }
     }
 
-    /// Web links read as links (link color, soft underline). File links keep
-    /// the look of the text or code they're in: a hand cursor is enough.
+    /// Web links read as links (link color, soft underline).
     static func styleWebLink(_ attrs: inout [NSAttributedString.Key: Any]) {
         attrs[.foregroundColor] = ClaudeTypography.link
         attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
         attrs[.underlineColor] = ClaudeTypography.linkUnderline
     }
 
+    /// File links keep the color of the text or code they're in, with a
+    /// soft underline in it, so a path reads as clickable without turning
+    /// every reply blue.
+    static func styleFileLink(_ attrs: inout [NSAttributedString.Key: Any]) {
+        attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        attrs[.underlineColor] = ClaudeTypography.fileLinkUnderline
+    }
+
     /// A `file://` URL (with an optional `#L<line>` fragment) for a reference
-    /// to a file that exists, resolved against `cwd`.
-    static func url(for reference: String, cwd: String?) -> URL? {
+    /// to a file that exists, resolved against `cwd`. `folders`: also a
+    /// folder, when the reference has a slash in it (`reports/estimates/`,
+    /// not a bare word that happens to name one).
+    static func url(for reference: String, cwd: String?, folders: Bool = false) -> URL? {
         var ref = reference.trimmingCharacters(in: CharacterSet(charactersIn: " `'\"()[],"))
-        guard !ref.isEmpty, ref.count < 400, !ref.contains("://"), !ref.contains(" ") else { return nil }
+        guard !ref.isEmpty, ref.count < 400, !ref.contains("://") else { return nil }
         var line: Int?
         let parts = ref.split(separator: ":", omittingEmptySubsequences: false)
         if parts.count >= 2, let n = Int(parts[1]) {
@@ -609,8 +622,8 @@ enum ClaudeFileLinks {
         } else {
             return nil
         }
-        guard isFile(path) else { return nil }
-        var url = URL(fileURLWithPath: path)
+        guard let isFolder = kind(path), !isFolder || (folders && ref.contains("/")) else { return nil }
+        var url = URL(fileURLWithPath: path, isDirectory: isFolder)
         if let line, var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             c.fragment = "L\(line)"
             url = c.url ?? url
@@ -619,34 +632,49 @@ enum ClaudeFileLinks {
     }
 
     /// Existence checks, cached briefly: text is re-rendered while it streams.
-    private static var fileCache: [String: (Bool, Date)] = [:]
+    private static var fileCache: [String: (Bool?, Date)] = [:]
     private static let cacheLock = NSLock()
 
-    private static func isFile(_ path: String) -> Bool {
+    /// Whether `path` is a folder (true) or a file (false); nil when it
+    /// doesn't exist.
+    private static func kind(_ path: String) -> Bool? {
         cacheLock.lock()
         defer { cacheLock.unlock() }
-        if let (exists, date) = fileCache[path], Date().timeIntervalSince(date) < 10 { return exists }
+        if let (kind, date) = fileCache[path], Date().timeIntervalSince(date) < 10 { return kind }
         var isDir: ObjCBool = false
-        let exists = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue
+        let kind: Bool? = FileManager.default.fileExists(atPath: path, isDirectory: &isDir) ? isDir.boolValue : nil
         if fileCache.count > 2000 { fileCache.removeAll() }
-        fileCache[path] = (exists, Date())
-        return exists
+        fileCache[path] = (kind, Date())
+        return kind
     }
 
     /// Open a link from Claude's output: web links in the browser; text and
     /// code in the editor (Settings ▸ General ▸ Editor) at the link's line,
-    /// in the workspace's project; other files in their default app.
+    /// in the workspace's project; folders in the Finder; other files in
+    /// their default app.
     @MainActor
     static func open(_ url: URL) {
         if url.isFileURL {
             var plain = URLComponents(url: url, resolvingAgainstBaseURL: false)
             let line = plain?.fragment.flatMap { $0.hasPrefix("L") ? Int($0.dropFirst()) : nil }
             plain?.fragment = nil
-            ExternalEditor.shared.open(plain?.url ?? url, project: WorkspaceStore.shared.active?.folder,
+            let file = plain?.url ?? url
+            if url.hasDirectoryPath {
+                NSWorkspace.shared.open(file)
+                return
+            }
+            ExternalEditor.shared.open(file, project: WorkspaceStore.shared.active?.folder,
                                        line: line, textOnly: true)
         } else {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// Select the file (or folder) in a Finder window.
+    @MainActor
+    static func showInFinder(_ url: URL) {
+        guard url.isFileURL else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: url.path)])
     }
 }
 

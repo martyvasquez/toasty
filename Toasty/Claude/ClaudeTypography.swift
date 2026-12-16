@@ -52,6 +52,8 @@ nonisolated enum ClaudeTypography {
     static let accent = NSColor.controlAccentColor
     static let link = NSColor.linkColor
     static let linkUnderline = NSColor.linkColor.withAlphaComponent(0.4)
+    /// Under a path: the text's own graphite, faint.
+    static let fileLinkUnderline = NSColor.dynamic(light: NSColor(white: 0, alpha: 0.3), dark: NSColor(white: 1, alpha: 0.3))
     static let codeBackground = NSColor.dynamic(light: NSColor(white: 0, alpha: 0.045), dark: NSColor(white: 1, alpha: 0.07))
     static let tableBorder = NSColor.dynamic(light: NSColor(white: 0, alpha: 0.12), dark: NSColor(white: 1, alpha: 0.14))
     static let tableHeader = NSColor.dynamic(light: NSColor(white: 0, alpha: 0.035), dark: NSColor(white: 1, alpha: 0.05))
