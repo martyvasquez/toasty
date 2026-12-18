@@ -348,7 +348,10 @@ struct ClaudeFindBar: View {
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
                 .strokeBorder(Theme.Stroke.border, lineWidth: 0.5))
             .liftShadow()
-            .onAppear { focused = true }
+            // On the next turn: in onAppear the field isn't in the window
+            // yet, and the focus request is dropped (⌘F had to be pressed
+            // twice).
+            .onAppear { DispatchQueue.main.async { focused = true } }
             .onChange(of: find.focusToken) { _, _ in focused = true }
             .transition(.opacity.combined(with: .offset(y: -6)))
         }
