@@ -811,6 +811,14 @@ final class ComposerTextView: NSTextView {
             if let mi = item as? NSMenuItem { mi.title = coordinator?.undo.redoMenuItemTitle ?? "Redo" }
             return coordinator?.undo.canRedo ?? false
         }
+        // A plain-text view enables Paste only for the types it reads
+        // itself, and a PNG alone (Preview's copy, clipboard managers) isn't
+        // one: ⌘V beeped. Images and files are attached, so Paste is on.
+        if item.action == #selector(paste(_:)), isEditable {
+            let pb = NSPasteboard.general
+            if coordinator?.parent.onFiles != nil, Self.fileURLs(pb) != nil { return true }
+            if coordinator?.parent.onPasteImage != nil, NSImage.canInit(with: pb) { return true }
+        }
         return super.validateUserInterfaceItem(item)
     }
 
