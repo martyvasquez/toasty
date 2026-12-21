@@ -28,7 +28,7 @@ struct NotificationBell: View {
                     .padding(.horizontal, 3.5)
                     .frame(minWidth: 14, minHeight: 14)
                     .background(Capsule().fill(color))
-                    .offset(x: 1, y: 0)
+                    .offset(x: 2, y: -1)
                     .allowsHitTesting(false)
             }
         }
@@ -79,25 +79,29 @@ private struct NotificationList: View {
                     VStack(alignment: .leading, spacing: 0) {
                         let kinds = Activity.BellEntry.Kind.allCases.filter { k in entries.contains { $0.kind == k } }
                         ForEach(kinds, id: \.self) { kind in
+                            // A menu's section header: its text sits low,
+                            // close to its rows and apart from the ones above.
                             Text(Self.title(kind))
                                 .font(.toasty(Theme.Size.caption, .semibold))
                                 .foregroundStyle(.tertiary)
-                                .padding(.horizontal, Theme.Space.s)
-                                .padding(.top, kind == kinds.first ? Theme.Space.xxs : Theme.Space.s)
+                                .padding(.horizontal, Theme.Menu.rowPadding)
                                 .padding(.bottom, Theme.Space.xxs)
+                                .frame(height: kind == kinds.first ? Theme.Menu.headerHeight - Theme.Space.xs : Theme.Menu.headerHeight,
+                                       alignment: .bottom)
                             ForEach(entries.filter { $0.kind == kind }) { entry in
                                 let n = (entries.firstIndex { $0.id == entry.id } ?? 99) + 1
                                 NotificationRow(entry: entry, number: n <= 9 ? n : nil) { onOpen(entry) }
                             }
                         }
                     }
-                    .padding(Theme.Space.xs)
+                    .padding(Theme.Menu.inset)
+                    .padding(.bottom, Theme.Space.xxs)
                 }
                 .frame(maxHeight: 480)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(width: 400)
+        .frame(width: 440)
     }
 }
 
@@ -108,6 +112,9 @@ private struct NotificationRow: View {
     let number: Int?
     let action: () -> Void
     @State private var hovering = false
+
+    /// One line: shorter than a menu's row, as the list can be long.
+    static let height: CGFloat = 28
 
     private var location: String {
         [entry.conversation.workspace?.displayName, entry.conversation.title]
@@ -123,14 +130,14 @@ private struct NotificationRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: Theme.Space.s) {
-                mark.frame(width: 10)
+            HStack(spacing: Theme.Space.s + Theme.Space.xxs) {
+                mark.frame(width: StatusDot.size + Theme.Space.xxs)
                 (Text(location).foregroundStyle(.primary).fontWeight(.medium)
                     + Text(detail.isEmpty ? "" : "  " + detail).foregroundStyle(.secondary))
                     .font(.toasty(Theme.Size.control))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Spacer(minLength: Theme.Space.s)
+                Spacer(minLength: Theme.Space.m)
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text(Self.ago(entry.date))
                         .font(.toasty(Theme.Size.caption).monospacedDigit())
@@ -139,10 +146,10 @@ private struct NotificationRow: View {
                 Text(number.map { "⌘\($0)" } ?? "")
                     .font(.toasty(Theme.Size.caption).monospacedDigit())
                     .foregroundStyle(.tertiary)
-                    .frame(width: 22, alignment: .trailing)
+                    .frame(width: 24, alignment: .trailing)
             }
-            .padding(.horizontal, Theme.Space.s)
-            .frame(height: 26)
+            .padding(.horizontal, Theme.Menu.rowPadding)
+            .frame(height: Self.height)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .fill(hovering ? Theme.Fill.hover : Color.clear))
             .contentShape(Rectangle())
