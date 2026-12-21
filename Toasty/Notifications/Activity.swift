@@ -338,7 +338,7 @@ final class Activity: NSObject, ObservableObject {
         var id: UUID { conversation.id }
     }
 
-    /// The bell's list is open (⌃⌘N, or its button).
+    /// The bell's list is open (⇧⌘N, or its button).
     @Published var bellOpen = false
 
     /// ⌘n while the bell's list is open: go to its nth line.

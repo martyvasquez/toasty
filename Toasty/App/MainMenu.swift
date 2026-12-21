@@ -114,7 +114,7 @@ enum MainMenu {
         workspace.addItem(item("New Workspace…", #selector(W.newWorkspace(_:)), ""))
         workspace.addItem(item("Rename Workspace", #selector(W.renameWorkspace(_:)), "r", [.command, .control]))
         workspace.addItem(item("New Heading", #selector(W.newHeading(_:)), "n", [.command, .option]))
-        workspace.addItem(item("New Worktree…", #selector(W.newWorktree(_:)), "N"))
+        workspace.addItem(item("New Worktree…", #selector(W.newWorktree(_:)), "n", [.command, .control]))
         workspace.addItem(item("Remove Worktree…", #selector(W.removeWorktree(_:)), ""))
         workspace.addItem(.separator())
         workspace.addItem(item("Change Folder…", #selector(W.changeWorkspaceFolder(_:)), ""))
@@ -127,7 +127,7 @@ enum MainMenu {
         workspace.addItem(hidden(item("Next Workspace", #selector(W.selectNextWorkspace(_:)), "j", [.command, .control])))
         workspace.addItem(hidden(item("Previous Workspace", #selector(W.selectPreviousWorkspace(_:)), "k", [.command, .control])))
         workspace.addItem(item("Jump to Conversation Needing You", #selector(W.jumpToAttention(_:)), "u", [.command, .control]))
-        workspace.addItem(item("Notifications", #selector(W.toggleNotifications(_:)), "n", [.command, .control]))
+        workspace.addItem(item("Notifications", #selector(W.toggleNotifications(_:)), "N"))
         for n in 1...9 {
             // ⌘1–9: the nth workspace with something for you (its row
             // shows the number).

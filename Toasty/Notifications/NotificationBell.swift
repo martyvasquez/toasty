@@ -4,7 +4,7 @@ import SwiftUI
 /// looking at, grouped (in progress, needs you, failed, done) and newest
 /// first within each, so it's clear where to go back to. Each line goes
 /// away once you look at its tab. The bell counts what's waiting, in the
-/// most pressing status's color. ⌃⌘N opens and closes it; while it's
+/// most pressing status's color. ⇧⌘N opens and closes it; while it's
 /// open, ⌘1–9 go straight to a line.
 struct NotificationBell: View {
     @ObservedObject private var activity = Activity.shared
@@ -14,7 +14,7 @@ struct NotificationBell: View {
         let entries = activity.bellEntries
         let waiting = entries.filter { $0.kind != .working }
         BarIconButton(symbol: "bell",
-                      tooltip: Tooltip(title: "Notifications", shortcut: "⌃⌘N",
+                      tooltip: Tooltip(title: "Notifications", shortcut: "⇧⌘N",
                                        detail: "What's going on in your other tabs."),
                       active: activity.bellOpen,
                       size: CGSize(width: 28, height: TabStyle.height)) {

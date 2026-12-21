@@ -580,7 +580,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSMenuIt
     @objc func selectNextWorkspace(_ sender: Any?) { store.activateRelative(1) }
     @objc func selectPreviousWorkspace(_ sender: Any?) { store.activateRelative(-1) }
     @objc func jumpToAttention(_ sender: Any?) { store.jumpToAttention() }
-    /// ⌃⌘N: the bell's list of what's going on in the other tabs.
+    /// ⇧⌘N: the bell's list of what's going on in the other tabs.
     @objc func toggleNotifications(_ sender: Any?) { Activity.shared.bellOpen.toggle() }
     /// ⌘1–9: open the nth notification in the sidebar's list.
     /// ⌘1–9: the nth workspace with something for you (its row shows the
