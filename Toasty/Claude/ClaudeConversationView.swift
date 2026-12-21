@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import SwiftUI
 
@@ -30,7 +31,8 @@ struct ClaudeConversationView: View {
             }
             .background(Color.claudeBackground)
             // Files dropped anywhere on the conversation are attached.
-            .onDrop(of: [.fileURL], isTargeted: $dropTargeted) { providers in
+            // So is a workspace dragged from the sidebar: its folder.
+            .onDrop(of: [.fileURL, .toastyWorkspace], isTargeted: $dropTargeted) { providers in
                 loadFileURLs(providers) { conversation.attach($0) }
                 return true
             }
@@ -1545,6 +1547,14 @@ struct DropTargetOverlay: View {
 @MainActor func loadFileURLs(_ providers: [NSItemProvider], _ done: @escaping ([URL]) -> Void) {
     Task { @MainActor in
         var urls: [URL] = []
+        for p in providers where p.hasItemConformingToTypeIdentifier(UTType.toastyWorkspace.identifier) {
+            let data: Data? = await withCheckedContinuation { c in
+                _ = p.loadDataRepresentation(forTypeIdentifier: UTType.toastyWorkspace.identifier) { d, _ in c.resume(returning: d) }
+            }
+            if let id = data.flatMap({ String(data: $0, encoding: .utf8) }), let url = WorkspaceStore.folder(ofWorkspace: id) {
+                urls.append(url)
+            }
+        }
         for p in providers where p.canLoadObject(ofClass: URL.self) {
             let url: URL? = await withCheckedContinuation { c in
                 _ = p.loadObject(ofClass: URL.self) { url, _ in c.resume(returning: url) }

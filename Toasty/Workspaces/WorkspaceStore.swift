@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import Combine
 
@@ -252,8 +253,8 @@ final class WorkspaceStore: ObservableObject {
 
     // MARK: Workspaces
 
-    /// A new workspace: last, under no heading (a worktree: after its
-    /// parent's other worktrees).
+    /// A new workspace: after the active one, under its heading (a
+    /// worktree: after its parent's other worktrees).
     @discardableResult
     func create(folder: String, name: String? = nil, activate: Bool = true, withConversation: Bool = true,
                 parent: Workspace? = nil) -> Workspace {
@@ -267,9 +268,13 @@ final class WorkspaceStore: ObservableObject {
         if let parent, let i = list.firstIndex(where: { $0.id == parent.id }) {
             // A worktree goes after its parent's other worktrees.
             list.insert(w, at: i + 1 + children(of: parent.id).count)
+        } else if let current = active.map({ a in workspaces.first { $0.id == (a.parentID ?? a.id) } ?? a }),
+                  let i = list.firstIndex(where: { $0.id == current.id }) {
+            // Next to the workspace you're in, under its heading: that's
+            // the group you're working in (not the bottom of a long list).
+            w.headingID = current.headingID
+            list.insert(w, at: i + 1 + children(of: current.id).count)
         } else {
-            // A new workspace goes last, under no heading (below every
-            // heading's), to be filed under one when you like.
             list.append(w)
             w.headingID = nil
         }
@@ -750,6 +755,20 @@ final class WorkspaceStore: ObservableObject {
         } else {
             create(folder: target)
         }
+    }
+
+    /// The folder of a workspace dragged from the sidebar, to attach it
+    /// to a conversation (share one workspace with another's agent).
+    static func draggedFolder(_ pb: NSPasteboard) -> URL? {
+        let type = NSPasteboard.PasteboardType(UTType.toastyWorkspace.identifier)
+        guard let s = pb.string(forType: type) ?? pb.data(forType: type).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        return folder(ofWorkspace: s)
+    }
+
+    static func folder(ofWorkspace id: String) -> URL? {
+        guard let uuid = UUID(uuidString: id.trimmingCharacters(in: .whitespacesAndNewlines)),
+              let w = shared.workspaces.first(where: { $0.id == uuid }) else { return nil }
+        return URL(fileURLWithPath: w.folder, isDirectory: true)
     }
 
     nonisolated static func normalize(_ path: String) -> String {

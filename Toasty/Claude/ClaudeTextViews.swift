@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import AppKit
 import SwiftUI
 
@@ -840,10 +841,16 @@ final class ComposerTextView: NSTextView {
         pasteAsPlainText(sender)
     }
 
-    // Dropped files are attachments, not paths typed into the prompt.
+    // Dropped files are attachments, not paths typed into the prompt; so
+    // is a workspace dragged from the sidebar (its folder).
     static func fileURLs(_ pb: NSPasteboard) -> [URL]? {
+        if let folder = WorkspaceStore.draggedFolder(pb) { return [folder] }
         let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
         return urls?.isEmpty == false ? urls : nil
+    }
+
+    override var acceptableDragTypes: [NSPasteboard.PasteboardType] {
+        super.acceptableDragTypes + [NSPasteboard.PasteboardType(UTType.toastyWorkspace.identifier)]
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
