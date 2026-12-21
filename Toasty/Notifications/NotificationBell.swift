@@ -1,40 +1,51 @@
 import SwiftUI
 
 /// The bell in the titlebar: what's going on in the tabs you're not
-/// looking at (done, working, failed, needs you), newest first, so it's
-/// clear where to go back to. Each line goes away once you look at its
-/// tab. A dot on the bell, in the most pressing status's color, says
-/// something is waiting.
+/// looking at, grouped (in progress, needs you, failed, done) and newest
+/// first within each, so it's clear where to go back to. Each line goes
+/// away once you look at its tab. The bell counts what's waiting, in the
+/// most pressing status's color. ⌃⌘N opens and closes it; while it's
+/// open, ⌘1–9 go straight to a line.
 struct NotificationBell: View {
     @ObservedObject private var activity = Activity.shared
-    @State private var open = false
 
     var body: some View {
         let _ = activity.revision
         let entries = activity.bellEntries
         let waiting = entries.filter { $0.kind != .working }
         BarIconButton(symbol: "bell",
-                      tooltip: Tooltip(title: "Notifications",
-                                       detail: "What's going on in your other tabs, newest first."),
-                      active: open,
+                      tooltip: Tooltip(title: "Notifications", shortcut: "⌃⌘N",
+                                       detail: "What's going on in your other tabs."),
+                      active: activity.bellOpen,
                       size: CGSize(width: 28, height: TabStyle.height)) {
-            open.toggle()
+            activity.bellOpen.toggle()
         }
         .overlay(alignment: .topTrailing) {
-            if let color = Self.dotColor(waiting) {
-                StatusDot(color: color).offset(x: -6, y: 6).allowsHitTesting(false)
+            if let color = Self.color(waiting) {
+                Text("\(waiting.count)")
+                    .font(.toasty(9, .bold).monospacedDigit())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 3.5)
+                    .frame(minWidth: 14, minHeight: 14)
+                    .background(Capsule().fill(color))
+                    .offset(x: 1, y: 0)
+                    .allowsHitTesting(false)
             }
         }
-        .popover(isPresented: $open, arrowEdge: .bottom) {
-            NotificationList(entries: entries) { entry in
-                open = false
-                activity.show(entry.conversation)
-            }
+        .popover(isPresented: $activity.bellOpen, arrowEdge: .bottom) {
+            NotificationList(entries: entries) { open($0) }
         }
     }
 
+    // ⌘1–9 while it's open: the Workspace menu's numbered items ask
+    // `Activity.openBellEntry`. Esc closes it, as any popover.
+    private func open(_ entry: Activity.BellEntry) {
+        activity.bellOpen = false
+        activity.show(entry.conversation)
+    }
+
     /// Needs you before failed before done.
-    private static func dotColor(_ entries: [Activity.BellEntry]) -> Color? {
+    private static func color(_ entries: [Activity.BellEntry]) -> Color? {
         if entries.contains(where: { $0.kind == .needsYou }) { return StatusColor.needsInput }
         if entries.contains(where: { $0.kind == .failed }) { return StatusColor.stopped }
         if entries.contains(where: { $0.kind == .done }) { return StatusColor.ready }
@@ -46,63 +57,55 @@ private struct NotificationList: View {
     let entries: [Activity.BellEntry]
     let onOpen: (Activity.BellEntry) -> Void
 
-    private var firstSection: Int? {
-        Self.sections.firstIndex { s in entries.contains { $0.kind == s.kind } }
+    private static func title(_ kind: Activity.BellEntry.Kind) -> String {
+        switch kind {
+        case .working: "In Progress"
+        case .needsYou: "Needs You"
+        case .failed: "Failed"
+        case .done: "Done"
+        }
     }
-
-    static let sections: [(kind: Activity.BellEntry.Kind, title: String)] = [
-        (.working, "In Progress"), (.needsYou, "Needs You"), (.failed, "Failed"), (.done, "Done"),
-    ]
 
     var body: some View {
         Group {
             if entries.isEmpty {
-                VStack(spacing: Theme.Space.xs) {
-                    Image(systemName: "bell")
-                        .font(.toasty(Theme.Glyph.hero, .light))
-                        .foregroundStyle(.tertiary)
-                    Text("Nothing new")
-                        .font(.toasty(Theme.Size.control, .medium))
-                        .foregroundStyle(.secondary)
-                    Text("Tabs that finish, fail or need you show here.")
-                        .font(.toasty(Theme.Size.meta))
-                        .foregroundStyle(.tertiary)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Theme.Space.xxl)
+                Text("Nothing new in your other tabs.")
+                    .font(.toasty(Theme.Size.meta))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, Theme.Space.l)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        // By status, in the order you'd act on them; newest
-                        // first within each.
-                        ForEach(Array(Self.sections.enumerated()), id: \.offset) { i, section in
-                            let list = entries.filter { $0.kind == section.kind }
-                            if !list.isEmpty {
-                                Text(section.title)
-                                    .font(.toasty(Theme.Size.caption, .semibold))
-                                    .foregroundStyle(.tertiary)
-                                    .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
-                                    // The first header sits close to the top.
-                                    .padding(.top, i == firstSection ? Theme.Space.xs : Theme.Space.m)
-                                    .padding(.bottom, Theme.Space.xxs)
-                                ForEach(list) { entry in
-                                    NotificationRow(entry: entry) { onOpen(entry) }
-                                }
+                        let kinds = Activity.BellEntry.Kind.allCases.filter { k in entries.contains { $0.kind == k } }
+                        ForEach(kinds, id: \.self) { kind in
+                            Text(Self.title(kind))
+                                .font(.toasty(Theme.Size.caption, .semibold))
+                                .foregroundStyle(.tertiary)
+                                .padding(.horizontal, Theme.Space.s)
+                                .padding(.top, kind == kinds.first ? Theme.Space.xxs : Theme.Space.s)
+                                .padding(.bottom, Theme.Space.xxs)
+                            ForEach(entries.filter { $0.kind == kind }) { entry in
+                                let n = (entries.firstIndex { $0.id == entry.id } ?? 99) + 1
+                                NotificationRow(entry: entry, number: n <= 9 ? n : nil) { onOpen(entry) }
                             }
                         }
                     }
-                    .padding(Theme.Space.xs + Theme.Space.xxs)
+                    .padding(Theme.Space.xs)
                 }
-                .frame(maxHeight: 420)
+                .frame(maxHeight: 480)
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(width: 340)
+        .frame(width: 400)
     }
 }
 
+/// One line: its status, workspace › tab, what Claude said (as much as
+/// fits), how long ago, and its ⌘ number.
 private struct NotificationRow: View {
     let entry: Activity.BellEntry
+    let number: Int?
     let action: () -> Void
     @State private var hovering = false
 
@@ -120,44 +123,38 @@ private struct NotificationRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s + Theme.Space.xxs) {
-                mark.frame(width: 12)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(location)
-                            .font(.toasty(Theme.Size.control, .medium))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: Theme.Space.s)
-                        TimelineView(.periodic(from: .now, by: 30)) { _ in
-                            Text(Self.ago(entry.date))
-                                .font(.toasty(Theme.Size.caption).monospacedDigit())
-                                .foregroundStyle(.tertiary)
-                        }
-                    }
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.toasty(Theme.Size.meta))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
+            HStack(spacing: Theme.Space.s) {
+                mark.frame(width: 10)
+                (Text(location).foregroundStyle(.primary).fontWeight(.medium)
+                    + Text(detail.isEmpty ? "" : "  " + detail).foregroundStyle(.secondary))
+                    .font(.toasty(Theme.Size.control))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: Theme.Space.s)
+                TimelineView(.periodic(from: .now, by: 30)) { _ in
+                    Text(Self.ago(entry.date))
+                        .font(.toasty(Theme.Size.caption).monospacedDigit())
+                        .foregroundStyle(.tertiary)
                 }
+                Text(number.map { "⌘\($0)" } ?? "")
+                    .font(.toasty(Theme.Size.caption).monospacedDigit())
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 22, alignment: .trailing)
             }
-            .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
-            .padding(.vertical, Theme.Space.s)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+            .padding(.horizontal, Theme.Space.s)
+            .frame(height: 26)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
                 .fill(hovering ? Theme.Fill.hover : Color.clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
+        .help(detail.isEmpty ? location : "\(location)\n\(detail)")
     }
 
     @ViewBuilder private var mark: some View {
         switch entry.kind {
-        case .working: ProgressView().controlSize(.small).scaleEffect(0.5).frame(height: 8)
+        case .working: ProgressView().controlSize(.small).scaleEffect(0.45).frame(height: 8)
         case .needsYou: StatusDot(color: StatusColor.needsInput)
         case .failed: StatusDot(color: StatusColor.stopped)
         case .done: StatusDot(color: StatusColor.ready)

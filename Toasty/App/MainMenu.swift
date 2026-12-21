@@ -127,6 +127,7 @@ enum MainMenu {
         workspace.addItem(hidden(item("Next Workspace", #selector(W.selectNextWorkspace(_:)), "j", [.command, .control])))
         workspace.addItem(hidden(item("Previous Workspace", #selector(W.selectPreviousWorkspace(_:)), "k", [.command, .control])))
         workspace.addItem(item("Jump to Conversation Needing You", #selector(W.jumpToAttention(_:)), "u", [.command, .control]))
+        workspace.addItem(item("Notifications", #selector(W.toggleNotifications(_:)), "n", [.command, .control]))
         for n in 1...9 {
             // ⌘1–9: the nth workspace with something for you (its row
             // shows the number).

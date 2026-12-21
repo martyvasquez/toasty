@@ -75,6 +75,8 @@ final class KeyboardShortcuts: NSObject {
                 menu("Previous workspace", #selector(W.selectPreviousWorkspace(_:))),
                 menu("Jump to the conversation needing you", #selector(W.jumpToAttention(_:))),
                 plain("Go to a workspace that needs you (its number)", "⌘1 – ⌘9"),
+                menu("Notifications", #selector(W.toggleNotifications(_:))),
+                plain("In notifications: go to one (its number)", "⌘1 – ⌘9"),
             ].compactMap { $0 }),
             Group(title: "Window", rows: [
                 menu("Workspaces", #selector(W.toggleWorkspaces(_:))),

@@ -328,7 +328,8 @@ final class Activity: NSObject, ObservableObject {
     /// the one on screen. Derived from live state, so it goes away once
     /// you look at the tab (or answer it).
     struct BellEntry: Identifiable {
-        enum Kind { case needsYou, failed, done, working }
+        /// In the list's order: what you'd look at first.
+        enum Kind: Int, CaseIterable { case working, needsYou, failed, done }
         let conversation: ClaudeConversation
         let kind: Kind
         let title: String
@@ -337,7 +338,22 @@ final class Activity: NSObject, ObservableObject {
         var id: UUID { conversation.id }
     }
 
-    /// Everything going on away from the tab you're on, newest first.
+    /// The bell's list is open (⌃⌘N, or its button).
+    @Published var bellOpen = false
+
+    /// ⌘n while the bell's list is open: go to its nth line.
+    @discardableResult
+    func openBellEntry(_ n: Int) -> Bool {
+        let list = bellEntries
+        guard list.indices.contains(n - 1) else { return false }
+        bellOpen = false
+        show(list[n - 1].conversation)
+        return true
+    }
+
+    /// Everything going on away from the tab you're on: by kind (in
+    /// progress, needs you, failed, done), newest first within each. ⌘1–9
+    /// go to them in this order while the list is open.
     var bellEntries: [BellEntry] {
         let noticed = Dictionary(notices.map { ($0.conversation.id, $0) }, uniquingKeysWith: { a, _ in a })
         return allConversations.compactMap { c -> BellEntry? in
@@ -358,7 +374,7 @@ final class Activity: NSObject, ObservableObject {
             }
             return nil
         }
-        .sorted { $0.date > $1.date }
+        .sorted { ($0.kind.rawValue, $1.date) < ($1.kind.rawValue, $0.date) }
     }
 
     /// Workspaces with something for you (waiting on you, or finished
