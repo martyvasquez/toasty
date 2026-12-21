@@ -69,6 +69,9 @@ private struct TitlebarContent: View {
             // The browser belongs to the conversation: its indicator ends
             // the conversation's row, just outside the widgets (at the
             // window's edge when they're hidden).
+            // What's going on in the other tabs.
+            NotificationBell()
+                .padding(.trailing, Theme.Space.xxs)
             // The terminal drawer under the conversation (an experiment).
             BarIconButton(symbol: "rectangle.bottomthird.inset.filled",
                           tooltip: Tooltip(title: workspace.drawerOpen ? "Close Terminal Drawer" : "Open Terminal Drawer", shortcut: "⌘J",

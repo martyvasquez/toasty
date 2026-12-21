@@ -24,6 +24,7 @@ struct WorkspaceSidebarView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(store.items, id: \.self) { item in
@@ -41,6 +42,7 @@ struct WorkspaceSidebarView: View {
                             // The workspace, then its worktrees.
                             ForEach(store.workspaces.filter { $0.id == id || $0.parentID == id }) { w in
                                 WorkspaceRow(workspace: w, store: store)
+                                    .id(w.id)
                                     .onHover { hover(w.id, $0) }
                                     .opacity(dimmed(w) ? 0.35 : 1)
                                     // A worktree moves among its siblings; a
@@ -76,11 +78,19 @@ struct WorkspaceSidebarView: View {
                 .animation(.easeInOut(duration: 0.15), value: store.items)
                 .animation(.easeInOut(duration: 0.15), value: store.workspaces.map(\.id))
             }
-            .scrollIndicators(.never)
+            // A long list shows it scrolls (the scroller appears while
+            // scrolling, or always with a mouse's scroll bars setting).
+            .scrollIndicators(.automatic)
             // Measured from the window's top, as Things: the first row's
             // middle sits 47pt below the window buttons'.
             .contentMargins(.top, Theme.Sidebar.listTop, for: .scrollContent)
             .ignoresSafeArea(.container, edges: .top)
+            // Going to a workspace (a toast, ⌘1, the bell) brings its row into view.
+            .onChange(of: store.activeID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id) }
+            }
+            }
 
             SidebarFooter(store: store)
         }

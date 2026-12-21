@@ -95,6 +95,7 @@
 		8AE462A6E941126BC4202A81 /* ClaudeTextViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DB1DB6F9D1A2A6132740C20 /* ClaudeTextViews.swift */; };
 		8E343C37F42EE056A3D4ED01 /* MicCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1539C03BDAC3DB442928940 /* MicCapture.swift */; };
 		8E7643DF1D9528FE0A0FD5FE /* Updater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD1D1F3FEA1731159615845 /* Updater.swift */; };
+		9138BEC1158E6E82C4CE58BC /* NotificationBell.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA88C04BE94069066A6AD1A8 /* NotificationBell.swift */; };
 		97DE64296BB25F566553E931 /* TerminalSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = D608974EF68852F5E90292F3 /* TerminalSession.swift */; };
 		9872B09FC2AF652524111032 /* GitChanges.swift in Sources */ = {isa = PBXBuildFile; fileRef = B522B1F4E328C3F351D75754 /* GitChanges.swift */; };
 		9DDDDAA170037BD3E78B847C /* LocalServersWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D16EF1BA583C2893F7B6156 /* LocalServersWindow.swift */; };
@@ -285,6 +286,7 @@
 		B779B816CEA427E5D92D0358 /* CustomWidgetSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomWidgetSetup.swift; sourceTree = "<group>"; };
 		B89D4A12B5076B52E4A10408 /* CustomWidgetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomWidgetTests.swift; sourceTree = "<group>"; };
 		B96AA54DD1DE7A32CD174A1F /* CustomWidgetManifest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomWidgetManifest.swift; sourceTree = "<group>"; };
+		BA88C04BE94069066A6AD1A8 /* NotificationBell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationBell.swift; sourceTree = "<group>"; };
 		BC01950158358E23F51235DD /* WidgetContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetContent.swift; sourceTree = "<group>"; };
 		BCDD12CBF2473066A7A74A44 /* ClaudeDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDebug.swift; sourceTree = "<group>"; };
 		BDA9BD4515BD6FE72B5BCEAF /* TerminalDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalDebug.swift; sourceTree = "<group>"; };
@@ -385,6 +387,7 @@
 			isa = PBXGroup;
 			children = (
 				C221CFDD6F14809C8C78A6D1 /* Activity.swift */,
+				BA88C04BE94069066A6AD1A8 /* NotificationBell.swift */,
 			);
 			path = Notifications;
 			sourceTree = "<group>";
@@ -874,6 +877,7 @@
 				53B908DF422B0A0DA826C6F1 /* MainSplitViewController.swift in Sources */,
 				346191052BC0573C556FAE23 /* MainWindowController.swift in Sources */,
 				8E343C37F42EE056A3D4ED01 /* MicCapture.swift in Sources */,
+				9138BEC1158E6E82C4CE58BC /* NotificationBell.swift in Sources */,
 				E418801CB5AD25148EC64A13 /* PTY.swift in Sources */,
 				DE02A16E0FD35941F3F2FF5C /* PopoverMenu.swift in Sources */,
 				A83035FF59935DFD66E04BAC /* PreviewDebug.swift in Sources */,

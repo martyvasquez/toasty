@@ -324,6 +324,43 @@ final class Activity: NSObject, ObservableObject {
         return list.sorted { (rank($0.kind), $1.date) < (rank($1.kind), $0.date) }
     }
 
+    /// A line in the bell's list: a conversation's state, while it's not
+    /// the one on screen. Derived from live state, so it goes away once
+    /// you look at the tab (or answer it).
+    struct BellEntry: Identifiable {
+        enum Kind { case needsYou, failed, done, working }
+        let conversation: ClaudeConversation
+        let kind: Kind
+        let title: String
+        let text: String
+        let date: Date
+        var id: UUID { conversation.id }
+    }
+
+    /// Everything going on away from the tab you're on, newest first.
+    var bellEntries: [BellEntry] {
+        let noticed = Dictionary(notices.map { ($0.conversation.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return allConversations.compactMap { c -> BellEntry? in
+            guard !isShown(c) else { return nil }
+            if let n = noticed[c.id] {
+                let (kind, title): (BellEntry.Kind, String) = switch n.kind {
+                case .permission: (.needsYou, "Needs permission")
+                case .question: (.needsYou, "Has a question")
+                case .plan: (.needsYou, "Plan ready for review")
+                case .paused: (.needsYou, "Paused")
+                case .stopped: (.failed, "Failed")
+                case .finished: (.done, "Done")
+                }
+                return BellEntry(conversation: c, kind: kind, title: title, text: n.text, date: n.date)
+            }
+            if let e = entries[c.id], e.state == .working {
+                return BellEntry(conversation: c, kind: .working, title: "Working", text: "", date: e.since)
+            }
+            return nil
+        }
+        .sorted { $0.date > $1.date }
+    }
+
     /// Workspaces with something for you (waiting on you, or finished
     /// unseen), in the sidebar's order: ⌘1–⌘9 go to them, and their rows
     /// show the number.
@@ -359,7 +396,12 @@ final class Activity: NSObject, ObservableObject {
     private var badgeAuthorized = false
     private var askedForBadge = false
 
+    /// Bumped whenever what needs the user may have changed, so the bell
+    /// (which reads conversations' state) redraws.
+    @Published private(set) var revision = 0
+
     func syncDockBadge() {
+        revision &+= 1
         let n = needingCount
         let label = n > 0 ? (n > 99 ? "99+" : String(n)) : nil
         guard NSApp.dockTile.badgeLabel != label else { return }
