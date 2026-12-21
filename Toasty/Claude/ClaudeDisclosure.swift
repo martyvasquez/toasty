@@ -1,44 +1,53 @@
 import SwiftUI
 
 /// The one way the transcript folds things away (tool runs, thinking,
-/// plans, messages from other sessions): a quiet line with a leading
-/// chevron (a spinner while it runs) and a control-size label, which
-/// brightens and gets a pill on hover. Its text lines up with the replies.
+/// plans, messages from other sessions): a quiet line with a leading icon
+/// for what it is (a spinner while it runs), a control-size label and a
+/// chevron after it, which brightens and gets a pill on hover. The icon
+/// sits on the replies' left edge.
 struct ClaudeDisclosureLine<Label: View>: View {
     @Binding var expanded: Bool
     var running = false
+    let icon: String
+    var iconColor: Color?
     @ViewBuilder var label: Label
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
 
-    /// The pill's padding, the chevron's slot and the gap after it.
+    /// The pill's padding, the icon's slot and the gap after it.
     static var pillPadding: CGFloat { Theme.Space.s - Theme.Space.xxs }
-    static var chevronWidth: CGFloat { 12 }
-    static var chevronGap: CGFloat { Theme.Space.s - 1 }
-    /// Only the hover pill's padding hangs out: the chevron sits on the
-    /// replies' left edge, so nothing breaks out of the composer's width.
-    static var hang: CGFloat { pillPadding + (chevronWidth - 7) / 2 }
+    static var iconWidth: CGFloat { 14 }
+    static var iconGap: CGFloat { Theme.Space.s - 1 }
+    /// Only the hover pill's padding hangs out, so nothing breaks out of
+    /// the composer's width.
+    static var hang: CGFloat { pillPadding }
 
     var body: some View {
         Button {
             withAnimation(.easeOut(duration: 0.18)) { expanded.toggle() }
         } label: {
-            HStack(spacing: Self.chevronGap) {
+            HStack(spacing: Self.iconGap) {
                 ZStack {
                     if running {
                         ProgressView().controlSize(.small).scaleEffect(0.55)
                     } else {
-                        Image(systemName: "chevron.right")
-                            .font(.toasty(Theme.Glyph.small, .semibold))
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
-                            .opacity(enabled ? 1 : 0)
+                        Image(systemName: icon)
+                            .font(.toasty(Theme.Size.caption, .medium))
+                            .foregroundStyle(iconColor.map(AnyShapeStyle.init) ?? AnyShapeStyle(.secondary))
                     }
                 }
-                .frame(width: Self.chevronWidth, height: 12)
-                label
-                    .font(.toasty(Theme.Size.control))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                .frame(width: Self.iconWidth, height: 14)
+                HStack(spacing: Theme.Space.xs + Theme.Space.xxs) {
+                    label
+                        .font(.toasty(Theme.Size.control))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.right")
+                        .font(.toasty(Theme.Glyph.small, .semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                        .opacity(enabled ? 1 : 0)
+                }
             }
             .foregroundStyle(hovering && enabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
             .padding(.horizontal, Self.pillPadding)

@@ -414,9 +414,8 @@ struct ClaudePeerMessage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            ClaudeDisclosureLine(expanded: $expanded) {
+            ClaudeDisclosureLine(expanded: $expanded, icon: "bubble.left") {
                 HStack(spacing: Theme.Space.xs + Theme.Space.xxs) {
-                    Image(systemName: "bubble.left")
                     Text("Message from @\(item.sender ?? "another session")").fontWeight(.medium)
                     if !expanded, !firstLine.isEmpty { Text("· " + firstLine) }
                 }
@@ -466,9 +465,8 @@ struct ClaudePlanRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            ClaudeDisclosureLine(expanded: $expanded) {
+            ClaudeDisclosureLine(expanded: $expanded, icon: status.symbol, iconColor: status.color) {
                 HStack(spacing: Theme.Space.xs + Theme.Space.xxs) {
-                    Image(systemName: status.symbol).foregroundStyle(status.color)
                     Text(status.text).fontWeight(.medium)
                     if !title.isEmpty { Text("· " + title) }
                 }
@@ -638,6 +636,21 @@ struct ClaudeUserMessage: View {
     @ObservedObject var item: ClaudeItem
     @State private var hovering = false
     @State private var copied = false
+    /// A long message is cut short until you ask for the rest.
+    @State private var showsAll = false
+
+    /// The start of a long message (a pasted log, a long brief), cut at a
+    /// word; nil when it's short enough to show whole.
+    static func shortened(_ text: String) -> String? {
+        let lines = text.components(separatedBy: "\n")
+        guard lines.count > 10 || text.count > 700 else { return nil }
+        var s = lines.prefix(8).joined(separator: "\n")
+        if s.count > 500 {
+            s = String(s.prefix(500))
+            if let space = s.lastIndex(where: \.isWhitespace) { s = String(s[..<space]) }
+        }
+        return s.trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
 
     var body: some View {
         HStack {
@@ -675,12 +688,22 @@ struct ClaudeUserMessage: View {
                     .frame(maxWidth: 480, alignment: .leading)
                     .background(bubble)
                 } else if !text.isEmpty {
-                    ClaudeRichText(text: Self.attributed(text, queued: item.queued), hugs: true)
-                        // Solid blue with white text (as the Claude app's),
-                        // Things' card corners: yours at a glance.
-                        .padding(.horizontal, Theme.Space.l)
-                        .padding(.vertical, Theme.Space.s + Theme.Space.xxs)
-                        .background(bubble)
+                    let short = showsAll ? nil : Self.shortened(text)
+                    VStack(alignment: .leading, spacing: Theme.Space.xs) {
+                        ClaudeRichText(text: Self.attributed(short ?? text, queued: item.queued), hugs: true)
+                        if short != nil {
+                            Button("Show more") { withAnimation(.easeOut(duration: 0.18)) { showsAll = true } }
+                                .buttonStyle(.plain)
+                                .font(.toasty(Theme.Size.control, .medium))
+                                .foregroundStyle(item.queued ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.white.opacity(0.7)))
+                                .padding(.bottom, Theme.Space.xxs)
+                        }
+                    }
+                    // Solid blue with white text (as the Claude app's),
+                    // Things' card corners: yours at a glance.
+                    .padding(.horizontal, Theme.Space.l)
+                    .padding(.vertical, Theme.Space.s + Theme.Space.xxs)
+                    .background(bubble)
                 }
             }
             // Hovering the message shows Copy beside its bubble, as under a
@@ -854,7 +877,7 @@ struct ClaudeThinking: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            ClaudeDisclosureLine(expanded: $expanded, running: !item.finalized) {
+            ClaudeDisclosureLine(expanded: $expanded, running: !item.finalized, icon: "brain") {
                 Text(item.finalized ? "Thought" : "Thinking")
             }
             if expanded, !item.text.isEmpty {

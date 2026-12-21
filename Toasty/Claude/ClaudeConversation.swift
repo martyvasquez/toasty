@@ -1347,6 +1347,8 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                     // show the user what happened instead (like the CLI).
                     item.result = text.hasPrefix("The user doesn't want to proceed with this tool use") ? "You rejected this." : text
                     item.resultIsError = block["is_error"] as? Bool ?? false
+                    // An image Claude looked at (Read of a .png): shown under the tool line.
+                    item.images = Self.resultImages(block["content"])
                     if parent == nil { item.toolUseResult = toolUseResult }
                     item.finalized = true
                 case "text":
@@ -1652,6 +1654,16 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             }.joined(separator: "\n")
         }
         return ""
+    }
+
+    /// The images in a tool result's content blocks.
+    static func resultImages(_ content: Any?) -> [NSImage] {
+        guard let blocks = content as? [[String: Any]] else { return [] }
+        return blocks.compactMap { b in
+            guard b["type"] as? String == "image", let source = b["source"] as? [String: Any],
+                  let b64 = source["data"] as? String, let data = Data(base64Encoded: b64) else { return nil }
+            return NSImage(data: data)
+        }
     }
 
     private static func tag(_ name: String, in text: String) -> String? {

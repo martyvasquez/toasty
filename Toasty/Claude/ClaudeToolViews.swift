@@ -122,7 +122,7 @@ enum ClaudeToolInfo {
             case "bash":
                 if list.count == 1 {
                     let cmd = summary("Bash", list[0].input, cwd: cwd)
-                    return "ran " + (cmd.count > 48 ? String(cmd.prefix(47)) + "…" : cmd)
+                    return readable(cmd) ? "ran " + cmd : "ran a command"
                 }
                 return "ran \(plural(list.count, "command", "commands"))"
             case "search": return list.count == 1 ? "searched for \(summary(list[0].toolName, list[0].input, cwd: cwd))" : "searched \(list.count) times"
@@ -135,6 +135,25 @@ enum ClaudeToolInfo {
         }
         let s = parts.isEmpty ? "loaded tools" : parts.joined(separator: ", ")
         return s.prefix(1).uppercased() + s.dropFirst()
+    }
+
+    /// A command short and plain enough to read in a sentence (`npm test`,
+    /// `git status`), not a script: no lines, no `cd … &&`, no `VAR=` prefix.
+    static func readable(_ cmd: String) -> Bool {
+        guard !cmd.isEmpty, cmd.count <= 32, !cmd.contains("⏎"), !cmd.hasPrefix("cd ") else { return false }
+        if [" && ", "; ", " -c ", "<<"].contains(where: cmd.contains) { return false }
+        return cmd.range(of: #"^\w+="#, options: .regularExpression) == nil
+    }
+
+    /// Lines added and removed by a run's edits and new files.
+    static func lineCounts(_ items: [ClaudeItem]) -> (added: Int, removed: Int) {
+        var added = 0, removed = 0
+        for item in items where isEdit(item.toolName) && item.result != nil && !item.resultIsError {
+            for (c, _) in patchLines(item.toolUseResult) ?? diffLines(item.toolName, item.input) {
+                if c == "+" { added += 1 } else if c == "-" { removed += 1 }
+            }
+        }
+        return (added, removed)
     }
 
     static func pretty(_ value: Any) -> String {
@@ -203,25 +222,26 @@ enum ClaudeToolInfo {
 // MARK: - Tool activity
 
 /// Consecutive tool calls as one quiet line, like a sentence of what Claude
-/// did ("Read 2 files, ran `npm test`"); click for the full list. While
-/// working, the line follows the live step. Edit diffs and errors stay in
-/// view below it: they're the substance.
+/// did ("Read 2 files, ran `npm test` · 1 failed"); click for the full list.
+/// While working, the line follows the live step. Edit diffs and images
+/// Claude looked at stay in view below it: they're the substance. Failed
+/// calls are only counted: Claude usually tries again, and the list has
+/// the error.
 struct ClaudeToolGroup: View {
     let items: [ClaudeItem]
     let cwd: String
     @State private var expanded = false
 
-    /// Every call failed or was rejected: the error lines say it all.
-    private var allFailed: Bool { running == nil && items.allSatisfy { $0.resultIsError } }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
-            if !allFailed { headlineButton }
+            headlineButton
             if expanded {
                 ClaudeToolList(items: items, cwd: cwd)
                     .transition(.opacity)
             } else {
-                // What matters without opening it: diffs of edits made, errors.
+                // What matters without opening it: images looked at, diffs of edits made.
+                let images = items.filter { !$0.resultIsError }.flatMap(\.images)
+                if !images.isEmpty { ClaudeToolImages(images: images) }
                 ForEach(items.filter(showsInline)) { item in
                     ClaudeToolInlineResult(item: item, cwd: cwd)
                 }
@@ -230,13 +250,29 @@ struct ClaudeToolGroup: View {
     }
 
     private var headlineButton: some View {
-        ClaudeDisclosureLine(expanded: $expanded, running: running != nil) {
+        ClaudeDisclosureLine(expanded: $expanded, running: running != nil, icon: "list.bullet") {
             HStack(spacing: Theme.Space.s - 1) {
                 Text(headline)
+                    .layoutPriority(1)
                 if let r = running, let elapsed = r.elapsed {
                     Text(ClaudeToolInfo.duration(Int(elapsed)))
                         .font(.toasty(Theme.Size.meta).monospacedDigit())
                         .foregroundStyle(.tertiary)
+                }
+                if running == nil {
+                    let counts = ClaudeToolInfo.lineCounts(items)
+                    if counts.added > 0 || counts.removed > 0 {
+                        HStack(spacing: Theme.Space.xs) {
+                            if counts.added > 0 { Text("+\(counts.added)").foregroundStyle(Color(nsColor: .systemGreen)) }
+                            if counts.removed > 0 { Text("−\(counts.removed)").foregroundStyle(Color(nsColor: .systemRed)) }
+                        }
+                        .font(.toasty(Theme.Size.meta).monospacedDigit())
+                    }
+                    if failures > 0 {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.toasty(Theme.Size.caption))
+                            .foregroundStyle(Color(nsColor: .systemOrange))
+                    }
                 }
             }
         }
@@ -247,65 +283,71 @@ struct ClaudeToolGroup: View {
     /// The tool still running, if any.
     private var running: ClaudeItem? { items.last { $0.result == nil && !$0.finalized } ?? items.last { $0.result == nil } }
 
+    private var failures: Int { items.filter { $0.result != nil && $0.resultIsError }.count }
+
     private func showsInline(_ item: ClaudeItem) -> Bool {
-        guard item.result != nil else { return false }
         // Changes to existing files, not whole new files (those are one click away).
-        return item.resultIsError || ["Edit", "MultiEdit"].contains(item.toolName)
+        item.result != nil && !item.resultIsError && ["Edit", "MultiEdit"].contains(item.toolName)
     }
 
-    /// "Read 2 files, ran `npm test`", or the live step while working.
+    /// "Read 2 files, ran `npm test` · 1 failed", or the live step while working.
     private var headline: String {
         if let r = running {
             let s = ClaudeToolInfo.summary(r.toolName, r.input, cwd: cwd)
             return ClaudeToolInfo.activeVerb(r.toolName) + (s.isEmpty ? "…" : " " + s)
         }
-        // Failed calls are listed below with their error, not counted here.
-        return ClaudeToolInfo.headline(items.filter { !$0.resultIsError }, cwd: cwd)
+        let base = ClaudeToolInfo.headline(items, cwd: cwd)
+        guard failures > 0 else { return base }
+        let rejected = items.allSatisfy { !$0.resultIsError || $0.result == "You rejected this." }
+        return base + " · " + (items.count == 1 ? (rejected ? "rejected" : "failed")
+                                : "\(failures) " + (rejected ? "rejected" : "failed"))
     }
 }
 
-/// A finished tool's result shown under the group's line: an edit's diff,
-/// the todo list, or an error.
+/// Images a run of tools looked at (a screenshot Claude read): click one
+/// to see it whole.
+struct ClaudeToolImages: View {
+    let images: [NSImage]
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Theme.Space.s) {
+                ForEach(Array(images.enumerated()), id: \.offset) { _, image in
+                    let size = Self.fit(image.size)
+                    Image(nsImage: image).resizable().interpolation(.high)
+                        .frame(width: size.width, height: size.height)
+                        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous)
+                            .strokeBorder(Color.claudeSeparator, lineWidth: 0.5))
+                        .contentShape(Rectangle())
+                        .onTapGesture { ImageViewer.shared.show(image) }
+                        .help("Show Image")
+                }
+            }
+        }
+        .scrollDisabled(images.count == 1)
+    }
+
+    /// At most 160 points tall and 360 wide, never enlarged.
+    static func fit(_ s: NSSize) -> CGSize {
+        guard s.width > 0, s.height > 0 else { return CGSize(width: 160, height: 160) }
+        let scale = min(1, 160 / s.height, 360 / s.width)
+        return CGSize(width: s.width * scale, height: s.height * scale)
+    }
+}
+
+/// A finished edit shown under the group's line: its file and diff.
 struct ClaudeToolInlineResult: View {
     @ObservedObject var item: ClaudeItem
     let cwd: String
-    /// The whole error, not its first three lines.
-    @State private var showsAll = false
 
     var body: some View {
-        if item.resultIsError, let r = item.result {
-            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                Image(systemName: "xmark")
-                    .font(.toasty(Theme.Glyph.small, .semibold))
-                    .foregroundStyle(Color(nsColor: .systemRed))
-                    .frame(width: 12)
-                    .contentShape(Rectangle())
-                    // Open, the text takes clicks for selecting; the × closes it.
-                    .onTapGesture { if showsAll { withAnimation(.easeOut(duration: 0.18)) { showsAll = false } } }
-                let text = Text("\(ClaudeToolInfo.displayName(item.toolName)) \(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd)): ")
-                    .foregroundStyle(.secondary)
-                    + Text(r.trimmingCharacters(in: .whitespacesAndNewlines))
-                    .foregroundStyle(Color(nsColor: .systemRed))
-                // Selectable text draws every line once clicked, whatever its
-                // line limit, over whatever follows; so the cut-short error
-                // isn't selectable, and a click shows all of it.
-                if showsAll {
-                    text.fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                } else {
-                    text.lineLimit(3)
-                        .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(.easeOut(duration: 0.18)) { showsAll = true } }
-                }
-            }
-            .font(.toasty(Theme.Size.meta))
-        } else if ClaudeToolInfo.isEdit(item.toolName) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd))
-                    .font(.toasty(Theme.Size.meta, design: .monospaced))
-                    .foregroundStyle(.tertiary)
-                ClaudeDiffView(lines: ClaudeToolInfo.patchLines(item.toolUseResult)
-                    ?? ClaudeToolInfo.diffLines(item.toolName, item.input), maxLines: 12)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Text(ClaudeToolInfo.summary(item.toolName, item.input, cwd: cwd))
+                .font(.toasty(Theme.Size.meta, design: .monospaced))
+                .foregroundStyle(.tertiary)
+            ClaudeDiffView(lines: ClaudeToolInfo.patchLines(item.toolUseResult)
+                ?? ClaudeToolInfo.diffLines(item.toolName, item.input), maxLines: 12)
         }
     }
 }
