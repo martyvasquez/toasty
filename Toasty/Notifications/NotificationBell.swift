@@ -46,6 +46,14 @@ private struct NotificationList: View {
     let entries: [Activity.BellEntry]
     let onOpen: (Activity.BellEntry) -> Void
 
+    private var firstSection: Int? {
+        Self.sections.firstIndex { s in entries.contains { $0.kind == s.kind } }
+    }
+
+    static let sections: [(kind: Activity.BellEntry.Kind, title: String)] = [
+        (.working, "In Progress"), (.needsYou, "Needs You"), (.failed, "Failed"), (.done, "Done"),
+    ]
+
     var body: some View {
         Group {
             if entries.isEmpty {
@@ -64,9 +72,23 @@ private struct NotificationList: View {
                 .padding(.vertical, Theme.Space.xxl)
             } else {
                 ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(entries) { entry in
-                            NotificationRow(entry: entry) { onOpen(entry) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        // By status, in the order you'd act on them; newest
+                        // first within each.
+                        ForEach(Array(Self.sections.enumerated()), id: \.offset) { i, section in
+                            let list = entries.filter { $0.kind == section.kind }
+                            if !list.isEmpty {
+                                Text(section.title)
+                                    .font(.toasty(Theme.Size.caption, .semibold))
+                                    .foregroundStyle(.tertiary)
+                                    .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)
+                                    // The first header sits close to the top.
+                                    .padding(.top, i == firstSection ? Theme.Space.xs : Theme.Space.m)
+                                    .padding(.bottom, Theme.Space.xxs)
+                                ForEach(list) { entry in
+                                    NotificationRow(entry: entry) { onOpen(entry) }
+                                }
+                            }
                         }
                     }
                     .padding(Theme.Space.xs + Theme.Space.xxs)
@@ -89,6 +111,13 @@ private struct NotificationRow: View {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " › ")
     }
 
+    /// What Claude said. The section header names the status; under Needs
+    /// You, what it needs (a question, a permission) leads.
+    private var detail: String {
+        guard entry.kind == .needsYou else { return entry.text }
+        return entry.text.isEmpty ? entry.title : "\(entry.title) · \(entry.text)"
+    }
+
     var body: some View {
         Button(action: action) {
             HStack(alignment: .firstTextBaseline, spacing: Theme.Space.s + Theme.Space.xxs) {
@@ -107,10 +136,12 @@ private struct NotificationRow: View {
                                 .foregroundStyle(.tertiary)
                         }
                     }
-                    Text(entry.text.isEmpty ? entry.title : "\(entry.title) · \(entry.text)")
-                        .font(.toasty(Theme.Size.meta))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(.toasty(Theme.Size.meta))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
                 }
             }
             .padding(.horizontal, Theme.Space.s + Theme.Space.xxs)

@@ -514,6 +514,14 @@ enum WorkspaceDebug {
                                                                    title: cmd["title"] as? String)
             return nil
         }
+        // Tab `index` of workspace `workspace` as working (or "idle", "waiting")
+        // for everything outside the conversation: {"cmd":"agentState","state":"working"}.
+        DebugControl.register("agentState") { cmd in
+            let wi = cmd["workspace"] as? Int ?? 0, ti = cmd["index"] as? Int ?? 0
+            guard store.workspaces.indices.contains(wi), store.workspaces[wi].conversations.indices.contains(ti) else { throw E("no such tab") }
+            Activity.shared.setAgentState(store.workspaces[wi].conversations[ti], cmd["state"] as? String ?? "working")
+            return nil
+        }
         DebugControl.register("notices") { _ in
             Activity.shared.notices.map { ["kind": "\($0.kind)", "text": $0.text, "tab": $0.conversation.title] }
         }
