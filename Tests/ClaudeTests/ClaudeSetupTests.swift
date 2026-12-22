@@ -61,4 +61,42 @@ import Testing
         let slice = (Data("xx".utf8) + data).dropFirst(2)
         #expect(ClaudeConversation.lines(slice).map { Data($0) } == data.split(separator: 0x0A).map { Data($0) })
     }
+
+    // MARK: Updates
+
+    private func source(_ path: String, package: String? = nil, channel: String? = nil,
+                        environment: [String: String] = [:]) -> ClaudeUpdate.Source? {
+        ClaudeUpdate.source(path: path, homebrewPackage: package, brew: "/opt/homebrew/bin/brew",
+                            channel: channel, environment: environment)
+    }
+
+    @Test func updatesFromTheUsersChannel() {
+        let latest = source("/Users/a/.local/bin/claude")
+        #expect(latest?.latest.lastPathComponent == "latest")
+        #expect(latest?.command == "'/Users/a/.local/bin/claude' update")
+        #expect(source("/Users/a/.local/bin/claude", channel: "stable")?.latest.lastPathComponent == "stable")
+    }
+
+    @Test func homebrewUpdatesThroughHomebrew() {
+        let s = source("/opt/homebrew/bin/claude", package: "claude-code@latest")
+        #expect(s?.latest.absoluteString == "https://formulae.brew.sh/api/cask/claude-code@latest.json")
+        #expect(s?.command.hasSuffix("upgrade --cask claude-code@latest") == true)
+        #expect(source("/opt/homebrew/bin/claude", package: "node") == nil)
+    }
+
+    @Test func leavesManagedCopiesAlone() {
+        #expect(source("/nix/store/x/bin/claude") == nil)
+        #expect(source("/Users/a/.local/bin/claude", environment: ["DISABLE_UPDATES": "1"]) == nil)
+        #expect(source("/Users/a/.local/bin/claude", environment: ["DISABLE_UPDATES": "0"]) != nil)
+    }
+
+    @Test func readsTheNewestVersion() {
+        #expect(ClaudeUpdate.version(in: Data("2.1.355\n".utf8)) == "2.1.355")
+        #expect(ClaudeUpdate.version(in: Data(#"{"token":"claude-code","version":"2.1.352"}"#.utf8)) == "2.1.352")
+        #expect(ClaudeUpdate.version(in: Data("<html>Not found</html>".utf8)) == nil)
+    }
+
+    @Test func updateOutputWithoutColors() {
+        #expect(ClaudeUpdate.lastLines("one\n\u{1B}[31mtwo\u{1B}[0m\n\nthree\n", 2) == "two\nthree")
+    }
 }

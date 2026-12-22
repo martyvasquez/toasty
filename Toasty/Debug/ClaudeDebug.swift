@@ -10,6 +10,7 @@ enum ClaudeDebug {
 
     static func install() {
         ClaudeSetup.installDebug()
+        ClaudeUpdate.installDebug()
         func conv() throws -> ClaudeConversation {
             guard let c = conversation else { throw E("no conversation") }
             return c

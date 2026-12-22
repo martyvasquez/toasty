@@ -20,8 +20,8 @@ final class ClaudeSetup: ObservableObject {
     static let minimumNode = "18.14.0"
     /// The oldest Claude Code Toasty has been used with: the one the first
     /// bundled Agent SDK (0.3.319) was built for. Newer ones are fine, so a
-    /// Claude Code a few releases behind the newest passes; it updates
-    /// itself.
+    /// Claude Code a few releases behind the newest passes; `ClaudeUpdate`
+    /// offers the newest.
     nonisolated static let minimumClaude = "2.1.319"
     static let claudeInstall = "curl -fsSL https://claude.ai/install.sh | bash"
     static let nodeDownload = URL(string: "https://nodejs.org/en/download")!
@@ -150,7 +150,7 @@ final class ClaudeSetup: ObservableObject {
     /// `<tool> --version`, reduced to its version number ("v22.19.0" →
     /// "22.19.0", "2.1.321 (Claude Code)" → "2.1.321"). Nil if it doesn't
     /// answer within a few seconds.
-    nonisolated private static func version(of tool: String, environment: [String: String]) -> String? {
+    nonisolated static func version(of tool: String, environment: [String: String]) -> String? {
         guard let text = run(tool, ["--version"], environment: environment),
               let r = text.range(of: #"\d+\.\d+(\.\d+)?"#, options: .regularExpression) else { return nil }
         return String(text[r])
@@ -276,7 +276,11 @@ final class ClaudeSetup: ObservableObject {
         model.check()
         Task {
             while model.checking { try? await Task.sleep(for: .milliseconds(100)) }
-            if !model.allSet { present(model) }
+            guard model.allSet else { present(model); return }
+            // All there: a newer Claude Code, if there is one.
+            if case .found(let path, let version?) = model.claude {
+                ClaudeUpdate.checkAtLaunch(path: path, installed: version, brew: model.brew)
+            }
         }
     }
 

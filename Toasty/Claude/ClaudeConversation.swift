@@ -963,6 +963,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                     self.agent = agent
                     self.sdk = sdk
                     self.agentAlive = false
+                    self.agentUsed = false
                     self.sentBeforeAlive = []
                 } catch {
                     fail(error)
@@ -988,10 +989,42 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         ProcessReaper.reap(conversation: id, after: pid)
     }
 
+    /// A prompt ran in the agent that's running now.
+    private var agentUsed = false
+    /// Ending the agent to start it again (see `restartIfUnused`).
+    private var restarting = false
+
+    /// Claude Code was updated: a tab that started on the old one and
+    /// hasn't been used since starts again, on the new one. What's sent
+    /// meanwhile waits for it.
+    func restartIfUnused() {
+        guard let agent, agent.isRunning, !launching, !agentUsed, !turnRunning, phase == .idle else { return }
+        restarting = true
+        launching = true
+        // The mode belongs to the process: choose it again if it isn't what
+        // a session starts in.
+        let start = Self.configuredDefaultMode(cwd: cwd) ?? "default"
+        if permissionMode != start {
+            queued.append(["type": "set_permission_mode", "mode": permissionMode, "previous": start])
+        }
+        agent.terminate()
+    }
+
     /// The bridge's process, while Claude Code runs for this tab.
     var agentPID: pid_t? { agent?.pid }
 
     private func agentExited(_ status: Int32, stderr: String) {
+        if restarting {
+            restarting = false
+            // (`stop()` cleared the agent: the tab closed meanwhile.)
+            guard agent != nil else { return }
+            agent = nil
+            sdk = nil
+            sessionRunning = false
+            remoteControl = .off
+            startAgent()
+            return
+        }
         // A downloaded SDK that died before Claude Code said anything:
         // restart once on the next one, replaying what was sent. (`stop()`
         // clears `agent` first, so closing the tab never lands here.)
@@ -1286,6 +1319,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         case "system":
             switch m["subtype"] as? String {
             case "init":
+                agentUsed = true
                 if let id = m["session_id"] as? String, id != sessionID {
                     sessionID = id
                     stateDidChange()

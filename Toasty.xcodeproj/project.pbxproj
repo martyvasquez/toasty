@@ -31,6 +31,7 @@
 		1E426404A547C48E083648CD /* WidgetOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA85A52FDD0B4EA6FE831857 /* WidgetOptions.swift */; };
 		20269D1700BC605AB731984E /* ScreenshotDebug.swift in Sources */ = {isa = PBXBuildFile; fileRef = B40C6D34EE079744D4A4A2A5 /* ScreenshotDebug.swift */; };
 		24BE2C53587CFB6E4DB48A76 /* WidgetColumn.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5AB1945F8001D73F05CC695 /* WidgetColumn.swift */; };
+		28553D3165457E0FDA4198C8 /* ClaudeUpdate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19238D19A7AD7AC80CF8D542 /* ClaudeUpdate.swift */; };
 		2D64BC5DEBA0FAD3E38A9F5A /* ClaudeSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DF8B11F0CF51797223AF23B /* ClaudeSetup.swift */; };
 		2E201587160057E35BDB263E /* ClaudeMarkdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFFBD1A7316E98A070F3E2BE /* ClaudeMarkdown.swift */; };
 		2F4670850C3DFA0BC256BBB8 /* FilePage.swift in Sources */ = {isa = PBXBuildFile; fileRef = C193D94C8286B060BF46BB4E /* FilePage.swift */; };
@@ -189,6 +190,7 @@
 		1243AEDC3308D34C95257A43 /* HeadingFavicon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadingFavicon.swift; sourceTree = "<group>"; };
 		1501768BBE5EBFFAFD293A51 /* ClaudeDisclosure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeDisclosure.swift; sourceTree = "<group>"; };
 		15548FAF79578E0D20D62760 /* DiffDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiffDocument.swift; sourceTree = "<group>"; };
+		19238D19A7AD7AC80CF8D542 /* ClaudeUpdate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeUpdate.swift; sourceTree = "<group>"; };
 		19CED90B88C38C1A6B695B76 /* PreviewDebug.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewDebug.swift; sourceTree = "<group>"; };
 		1A5B8F16A6E5B2987A97AD1D /* ClaudeTypography.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClaudeTypography.swift; sourceTree = "<group>"; };
 		1A784151685B16B9E4F4EC6E /* SettingsWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindow.swift; sourceTree = "<group>"; };
@@ -474,6 +476,7 @@
 				1DB1DB6F9D1A2A6132740C20 /* ClaudeTextViews.swift */,
 				FA6ECF9E267AAEB50DBBCB05 /* ClaudeToolViews.swift */,
 				1A5B8F16A6E5B2987A97AD1D /* ClaudeTypography.swift */,
+				19238D19A7AD7AC80CF8D542 /* ClaudeUpdate.swift */,
 				AA579EC5BB11ED8507AF049E /* DefaultModel.swift */,
 				6E7693F37B7BC69AC5772805 /* ImageViewer.swift */,
 				626A85D86F720964BC6CAB8F /* ModelPicker.swift */,
@@ -841,6 +844,7 @@
 				8AE462A6E941126BC4202A81 /* ClaudeTextViews.swift in Sources */,
 				F6A93F0D93822C4E1C46E036 /* ClaudeToolViews.swift in Sources */,
 				54D737FD0E8282AA3C0E1614 /* ClaudeTypography.swift in Sources */,
+				28553D3165457E0FDA4198C8 /* ClaudeUpdate.swift in Sources */,
 				3045C8415588B19ABB568235 /* CommandLineTool.swift in Sources */,
 				4E868E3636D7E457ADD0303E /* ContextVocabulary.swift in Sources */,
 				B7EC6B42A1BE5F57121E7511 /* ConversationColumn.swift in Sources */,
