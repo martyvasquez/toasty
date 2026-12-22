@@ -236,6 +236,15 @@ async function start(msg) {
   process.exit(0);
 }
 
+// The reasoning effort in effect, and the model it's for. `base`: asked
+// before any level was chosen, so it's the model's default.
+async function reportEffort(base = false) {
+  try {
+    const applied = (await q?.getSettings?.())?.applied;
+    if (applied) out({ type: "effort", effort: applied.effort ?? null, model: applied.model, base });
+  } catch {} // An older Claude Code that can't say: Toasty keeps what it has.
+}
+
 async function handle(line) {
   let msg;
   try {
@@ -283,6 +292,22 @@ async function handle(line) {
       }
       case "set_model":
         await q?.setModel(msg.model);
+        // Once it's switched (which can take a moment): the level carries
+        // over only as far as the new model has it.
+        await reportEffort(msg.base === true);
+        break;
+      case "set_effort":
+        // Session only, as the model: nothing is written to the user's
+        // settings. Then what's in effect, which isn't always the level
+        // asked for (a model without it, an organization's limit).
+        try {
+          await q?.applyFlagSettings({ effortLevel: msg.effort });
+        } finally {
+          await reportEffort();
+        }
+        break;
+      case "get_effort":
+        await reportEffort(msg.base === true);
         break;
       case "set_permission_mode":
         try {

@@ -20,6 +20,8 @@ import SwiftUI
 
     private var panel: NSPanel?
     private var model: PopoverMenuModel?
+    /// Handles a key while it's open; false passes it on.
+    private var onKey: ((NSEvent) -> Bool)?
     private var monitors: [Any] = []
     private var observers: [NSObjectProtocol] = []
     private var onClose: (() -> Void)?
@@ -38,9 +40,9 @@ import SwiftUI
 
         // Measured whole, then, if it's taller than the room above (or
         // below) the button inside the window, scrolling at that height.
-        let room = PopoverMenuView.shadowRoom
+        let room = PopoverPanel.shadowRoom
         let a = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
-        let gap: CGFloat = 6, margin: CGFloat = 8
+        let gap = Self.gap, margin = Self.margin
         let above = window.frame.maxY - margin - (a.maxY + gap)
         let below = (a.minY - gap) - (window.frame.minY + margin)
         // Its width first (its widest row, within limits); then, at exactly
@@ -57,6 +59,40 @@ import SwiftUI
                                             width: width)
             size = host.fittingSize
         }
+        onKey = { [weak self] event in
+            switch event.keyCode {
+            case 125: model.step(1); return true                       // ↓
+            case 126: model.step(-1); return true                      // ↑
+            case 36, 76:                                               // return, enter
+                if let i = model.highlighted { self?.choose(i) }
+                return true
+            default: return false
+            }
+        }
+        present(host, size: size, above: goesAbove, over: a, in: window)
+    }
+
+    /// A panel of its own content, placed, closed and drawn as the menus.
+    /// `content` gets the height it can take.
+    func show<Content: View>(from anchor: NSView, onKey: @escaping (NSEvent) -> Bool, onClose: @escaping () -> Void = {},
+                             @ViewBuilder content: (_ maxHeight: CGFloat) -> Content) {
+        close()
+        guard let window = anchor.window else { return }
+        TooltipController.shared.dismiss()
+        self.onClose = onClose
+        self.onKey = onKey
+        let a = window.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        let above = window.frame.maxY - Self.margin - (a.maxY + Self.gap)
+        let below = (a.minY - Self.gap) - (window.frame.minY + Self.margin)
+        let host = FirstMouseHostingView(rootView: content(max(above, below)).popoverPanel())
+        present(host, size: host.fittingSize, above: above >= below, over: a, in: window)
+    }
+
+    private static let gap: CGFloat = 6
+    private static let margin: CGFloat = 8
+
+    private func present(_ host: NSView, size: NSSize, above goesAbove: Bool, over a: NSRect, in window: NSWindow) {
+        let room = PopoverPanel.shadowRoom, gap = Self.gap, margin = Self.margin
         let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size),
                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -94,6 +130,7 @@ import SwiftUI
         panel.orderOut(nil)
         self.panel = nil
         model = nil
+        onKey = nil
         let done = onClose
         onClose = nil
         done?()
@@ -109,16 +146,9 @@ import SwiftUI
     /// Keys while it's open, clicks elsewhere, and the window going away.
     private func watch(_ window: NSWindow) {
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self, let model = self.model else { return event }
-            switch event.keyCode {
-            case 53: self.close(); return nil                          // esc
-            case 125: model.step(1); return nil                        // ↓
-            case 126: model.step(-1); return nil                       // ↑
-            case 36, 76:                                               // return, enter
-                if let i = model.highlighted { self.choose(i) }
-                return nil
-            default: return event
-            }
+            guard let self, let onKey = self.onKey else { return event }
+            if event.keyCode == 53 { self.close(); return nil }        // esc
+            return onKey(event) ? nil : event
         } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
             guard let self, let panel = self.panel else { return event }
@@ -165,6 +195,29 @@ private final class FirstMouseHostingView<Content: View>: NSHostingView<Content>
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+/// The surface the menus are drawn on.
+private struct PopoverPanel: ViewModifier {
+    /// Transparent room around the panel for its shadow.
+    static let shadowRoom: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).fill(Theme.Tooltip.background))
+            // A light inner edge and a dark outer hairline, as Things' popovers.
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .strokeBorder(Theme.Tooltip.innerBorder, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
+                .stroke(Theme.Tooltip.outerBorder, lineWidth: 0.5))
+            .popoverShadow()
+            .padding(Self.shadowRoom)
+            .accessibilityElement(children: .contain)
+    }
+}
+
+private extension View {
+    func popoverPanel() -> some View { modifier(PopoverPanel()) }
+}
+
 private struct PopoverMenuView: View {
     @ObservedObject var model: PopoverMenuModel
     let minWidth: CGFloat
@@ -173,8 +226,6 @@ private struct PopoverMenuView: View {
     var scrollHeight: CGFloat?
     var width: CGFloat?
 
-    /// Transparent room around the panel for its shadow.
-    static let shadowRoom: CGFloat = 18
     static let maxWidth: CGFloat = 320
 
     private var hasLeading: Bool { model.items.contains { $0.checked || $0.symbol != nil } }
@@ -221,16 +272,7 @@ private struct PopoverMenuView: View {
     }
 
     var body: some View {
-        content
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).fill(Theme.Tooltip.background))
-        // A light inner edge and a dark outer hairline, as Things' popovers.
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-            .strokeBorder(Theme.Tooltip.innerBorder, lineWidth: 1))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
-            .stroke(Theme.Tooltip.outerBorder, lineWidth: 0.5))
-        .popoverShadow()
-        .padding(Self.shadowRoom)
-        .accessibilityElement(children: .contain)
+        content.popoverPanel()
     }
 
     private func row(_ item: PopoverMenu.Item, highlighted: Bool) -> some View {

@@ -373,6 +373,12 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         let value: String
         let name: String
         let detail: String
+        /// The model `value` stands for ("opus": "claude-opus-5-6").
+        var resolved = ""
+        /// The reasoning levels it has, lowest first; none if it has none.
+        var levels: [String] = []
+        /// An earlier model, which Claude Code lists after the current ones.
+        var older = false
         var id: String { value }
     }
 
@@ -466,6 +472,8 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     func refreshContextUsage() {
         guard let agent, agent.isRunning, !launching, phase == .idle else { return }
         agent.send(["type": "context_usage"])
+        // /effort and /model change it from the prompt.
+        agent.send(["type": "get_effort"])
     }
 
     /// Models Claude Code offers (its own list, as in /model).
@@ -659,6 +667,45 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         return [family.capitalized, version, extra].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
+    /// The model's row in Claude Code's list. Several rows can stand for
+    /// one model (its default, "opus"): the one chosen wins.
+    var modelOption: ModelOption? {
+        let list = models.isEmpty ? DefaultModel.shared.models : models
+        let chosen = pickedModel ?? DefaultModel.shared.startModel ?? DefaultModel.claudeCode
+        if let m = list.first(where: { $0.value == chosen }),
+           model == nil || model == m.value || model == m.resolved
+            // Its default can start on another model than its list says.
+            || (m.value == DefaultModel.claudeCode && model == DefaultModel.shared.claudeCodeStarted) { return m }
+        return list.first { $0.value != DefaultModel.claudeCode && ($0.value == model || $0.resolved == model) }
+    }
+
+    /// The reasoning level in effect, as Claude Code reports it (nil until
+    /// it has, and for a model without levels).
+    @Published private(set) var effort: String?
+    /// The level chosen in this tab's menu; it outlives agent restarts.
+    private var pickedEffort: String?
+    /// Starting with a level (as `startModel`): the first prompt waits for it.
+    private var startEffort: String?
+
+    /// The level to show: in effect, or (before the start) what it will be.
+    var shownEffort: String? {
+        guard let option = modelOption, !option.levels.isEmpty else { return nil }
+        guard let level = effort ?? pickedEffort ?? DefaultModel.shared.startEffort
+            ?? DefaultModel.shared.defaultLevel(of: option) else { return nil }
+        // A level this model doesn't have (Extra high, on an earlier one)
+        // runs at High.
+        return option.levels.contains(level) ? level : option.levels.contains("high") ? "high" : option.levels.last
+    }
+
+    /// No model was chosen, here or in Settings.
+    private var onClaudeCodesDefault: Bool { pickedModel == nil && DefaultModel.shared.startModel == nil }
+
+    func setEffort(_ level: String) {
+        pickedEffort = level
+        effort = level
+        send(["type": "set_effort", "effort": level])
+    }
+
     /// The model chosen in this tab's menu; it outlives agent restarts.
     private var pickedModel: String?
     /// The model the starting agent switches to (the one picked in this
@@ -676,7 +723,9 @@ final class ClaudeConversation: ObservableObject, Identifiable {
     func setModel(_ value: String) {
         model = value
         pickedModel = value
-        send(["type": "set_model", "model": value])
+        // `base`: with no level chosen, the one reported is the model's own.
+        send(["type": "set_model", "model": value,
+              "base": pickedEffort == nil && DefaultModel.shared.startEffort == nil])
         eventTap.modelChanged(value)
     }
 
@@ -905,6 +954,7 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                 // Settings; neither leaves it to Claude Code.
                 self.startModel = self.pickedModel ?? DefaultModel.shared.startModel
                 if let model = self.startModel { self.model = model }
+                self.startEffort = self.pickedEffort ?? DefaultModel.shared.startEffort
                 // The preview's tools, only while the user has it turned on.
                 let servers = PreviewTools.servers()
                 if !servers.isEmpty { options["mcpServers"] = servers }
@@ -965,6 +1015,8 @@ final class ClaudeConversation: ObservableObject, Identifiable {
         waitingPrompts.removeAll()
         launching = false
         startModel = nil
+        startEffort = nil
+        effort = nil
         queued.removeAll()
         requests.removeAll()
         workspace?.pauseTeeUpFeed(for: self, because: "Claude Code stopped")
@@ -1016,8 +1068,9 @@ final class ClaudeConversation: ObservableObject, Identifiable {
             || (type == "models" && (message["models"] as? [Any])?.isEmpty == false) { noteAlive() }
         switch type {
         case "ready":
-            // With a model to start on, ready once the model list is in.
-            if startModel == nil { agentReady() }
+            // With a model or a reasoning level to start on, ready once the
+            // model list is in.
+            if startModel == nil, startEffort == nil { agentReady() }
         case "sdk":
             if let m = message["message"] as? [String: Any] {
                 #if DEBUG
@@ -1038,17 +1091,36 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                 guard let value = m["value"] as? String else { return nil }
                 return ModelOption(value: value,
                                    name: m["displayName"] as? String ?? Self.prettyModel(value),
-                                   detail: m["description"] as? String ?? "")
+                                   detail: m["description"] as? String ?? "",
+                                   resolved: m["resolvedModel"] as? String ?? "",
+                                   levels: m["supportedEffortLevels"] as? [String] ?? [],
+                                   older: m["overflow"] as? Bool ?? false)
             }
             DefaultModel.shared.update(models)
-            if startModel != nil {
+            if startModel != nil || startEffort != nil {
+                let level = startEffort
                 startModel = nil
+                startEffort = nil
                 // The default from Settings as it is now: `update` put it
                 // back to Claude Code's if the model isn't offered anymore.
                 model = pickedModel ?? DefaultModel.shared.startModel
                 if let model { agent?.send(["type": "set_model", "model": model]) }
+                // Its own level first, to know which one is its default.
+                agent?.send(["type": "get_effort", "base": true])
+                if let level { agent?.send(["type": "set_effort", "effort": level]) }
                 agentReady()
+            } else {
+                agent?.send(["type": "get_effort", "base": true])
             }
+        case "effort":
+            let level = message["effort"] as? String
+            if message["base"] as? Bool == true, let level, let id = message["model"] as? String {
+                DefaultModel.shared.noteDefaultLevel(level, of: id)
+                if freshSession, onClaudeCodesDefault { DefaultModel.shared.noteClaudeCodeStarted(id) }
+                // Chosen meanwhile: that one's own report follows.
+                if (pickedEffort ?? DefaultModel.shared.startEffort) != nil { return }
+            }
+            if level != effort { effort = level }
         case "commands":
             setCommands(message["commands"])
         case "permission_cancel":
@@ -1221,7 +1293,8 @@ final class ClaudeConversation: ObservableObject, Identifiable {
                 model = m["model"] as? String
                 // A new session starts on Claude Code's default: remember
                 // which model that is, for the labels (DefaultModel).
-                if freshSession, let model { DefaultModel.shared.noteClaudeCodeStarted(model) }
+                // (Not one switched to before the first prompt.)
+                if freshSession, onClaudeCodesDefault, let model { DefaultModel.shared.noteClaudeCodeStarted(model) }
                 freshSession = false
                 if let mode = m["permissionMode"] as? String {
                     permissionMode = mode

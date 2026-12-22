@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Settings ▸ General ▸ Default model: the model conversations start with.
+/// Settings ▸ General ▸ Default model and Default reasoning: what
+/// conversations start with.
 /// Claude Code picks its own default (and changes it between releases)
 /// unless one of its other models is chosen here.
 ///
@@ -18,6 +19,8 @@ final class DefaultModel: ObservableObject {
     private static let listKey = "DefaultModelChoices"
     private static let removedKey = "DefaultModelRemoved"
     private static let startedKey = "DefaultModelClaudeCodeStarted"
+    private static let effortKey = "DefaultEffort"
+    private static let levelsKey = "DefaultEffortByModel"
 
     @Published var value: String {
         didSet {
@@ -26,6 +29,19 @@ final class DefaultModel: ObservableObject {
             removed = nil
         }
     }
+
+    /// The reasoning level to start with; `claudeCode` leaves it to Claude
+    /// Code (each model's own, or what /effort saved for it).
+    @Published var effort: String {
+        didSet {
+            guard effort != oldValue else { return }
+            UserDefaults.standard.set(effort, forKey: Self.effortKey)
+        }
+    }
+
+    /// The level each model starts on by itself, learned as conversations
+    /// start: Claude Code's list doesn't say.
+    @Published private var defaultLevels: [String: String]
 
     /// Claude Code's models, as last reported.
     @Published private(set) var models: [ClaudeConversation.ModelOption]
@@ -41,8 +57,13 @@ final class DefaultModel: ObservableObject {
         value = defaults.string(forKey: Self.key) ?? Self.claudeCode
         models = (defaults.array(forKey: Self.listKey) as? [[String: String]] ?? []).compactMap { m in
             guard let value = m["value"] else { return nil }
-            return .init(value: value, name: m["name"] ?? value, detail: m["detail"] ?? "")
+            return .init(value: value, name: m["name"] ?? value, detail: m["detail"] ?? "",
+                         resolved: m["resolved"] ?? "",
+                         levels: (m["levels"] ?? "").split(separator: ",").map(String.init),
+                         older: m["older"] != nil)
         }
+        effort = defaults.string(forKey: Self.effortKey) ?? Self.claudeCode
+        defaultLevels = defaults.dictionary(forKey: Self.levelsKey) as? [String: String] ?? [:]
         removed = defaults.string(forKey: Self.removedKey)
         claudeCodeStarted = defaults.string(forKey: Self.startedKey)
     }
@@ -64,6 +85,28 @@ final class DefaultModel: ObservableObject {
 
     /// The model to start a conversation with; nil leaves it to Claude Code.
     var startModel: String? { value == Self.claudeCode ? nil : value }
+
+    /// The level to start a conversation with; nil leaves it to Claude Code.
+    var startEffort: String? { effort == Self.claudeCode ? nil : effort }
+
+    func noteDefaultLevel(_ level: String, of model: String) {
+        guard defaultLevels[model] != level else { return }
+        defaultLevels[model] = level
+        UserDefaults.standard.set(defaultLevels, forKey: Self.levelsKey)
+    }
+
+    func defaultLevel(of model: ClaudeConversation.ModelOption) -> String? {
+        if model.value == Self.claudeCode, let started = claudeCodeStarted, let level = defaultLevels[started] { return level }
+        return defaultLevels[model.resolved] ?? defaultLevels[model.value]
+    }
+
+    /// The levels the chosen model has, for Settings.
+    var levels: [String] { models.first { $0.value == value }?.levels ?? [] }
+
+    /// "Extra high" for "xhigh"; a level newer than Toasty, by its own name.
+    static func levelName(_ level: String) -> String {
+        level == "xhigh" ? "Extra high" : level.prefix(1).uppercased() + level.dropFirst()
+    }
 
     /// The models to choose from, besides Claude Code's default.
     var choices: [ClaudeConversation.ModelOption] { models.filter { $0.value != Self.claudeCode } }
@@ -92,8 +135,12 @@ final class DefaultModel: ObservableObject {
         let chosenName = name(of: chosen)
         if list != models {
             models = list
-            UserDefaults.standard.set(list.map { ["value": $0.value, "name": $0.name, "detail": $0.detail] },
-                                      forKey: Self.listKey)
+            UserDefaults.standard.set(list.map { m in
+                var d = ["value": m.value, "name": m.name, "detail": m.detail, "resolved": m.resolved,
+                         "levels": m.levels.joined(separator: ",")]
+                if m.older { d["older"] = "1" }
+                return d
+            }, forKey: Self.listKey)
         }
         // Still offered under the same name counts: Claude Code lists a
         // model by its alias ("fable") or its full id depending on the session.
@@ -123,13 +170,24 @@ struct GeneralSettingsView: View {
                         ForEach(settings.choices) { Text($0.name).tag($0.value) }
                     }
                 }
+                Picker("Default reasoning", selection: $settings.effort) {
+                    Text("Claude Code Default").tag(DefaultModel.claudeCode)
+                    // The chosen level stays listed on a model without it
+                    // (which then runs at the nearest it has).
+                    let levels = settings.levels + (settings.startEffort.map { settings.levels.contains($0) ? [] : [$0] } ?? [])
+                    if !levels.isEmpty {
+                        Divider()
+                        ForEach(levels, id: \.self) { Text(DefaultModel.levelName($0)).tag($0) }
+                    }
+                }
+                .disabled(settings.levels.isEmpty)
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let removed = settings.removed {
                         Text("\(removed) is no longer available in Claude Code, so this went back to Claude Code's default.")
                             .foregroundStyle(.orange)
                     }
-                    Text("The model conversations start with. Claude Code's default changes as Claude Code does; choose a model to keep starting with that one. You can still switch models in any conversation.")
+                    Text("What conversations start with; you can change both in any of them. Claude Code's defaults change as it does. Higher reasoning takes longer and uses more of your plan.")
                     if settings.models.isEmpty {
                         Text("Claude Code's models appear here once a conversation has started.")
                     }
@@ -148,7 +206,7 @@ struct GeneralSettingsView: View {
         // An editor installed or removed since (the Editor section shows
         // with two or more).
         .onAppear { ExternalEditor.shared.refresh() }
-        .frame(width: 600, height: 118 + (settings.removed != nil ? 28 : 0) + (settings.models.isEmpty ? 24 : 0)
+        .frame(width: 600, height: 172 + (settings.removed != nil ? 28 : 0) + (settings.models.isEmpty ? 24 : 0)
             + AppearanceAndSoundSection.height
             + TypingSettingsSection.height
             + (EditorSettingsSection.shows ? EditorSettingsSection.height : 0)

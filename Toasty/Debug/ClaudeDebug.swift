@@ -69,6 +69,16 @@ enum ClaudeDebug {
             return ["value": DefaultModel.shared.value, "removed": DefaultModel.shared.removed ?? "",
                     "models": DefaultModel.shared.models.map { ["value": $0.value, "name": $0.name, "detail": $0.detail] }]
         }
+        // The default reasoning setting: {"cmd":"defaultEffort","effort":"high"} ("default": Claude Code's).
+        DebugControl.register("defaultEffort") { cmd in
+            if let e = cmd["effort"] as? String { DefaultModel.shared.effort = e }
+            return ["value": DefaultModel.shared.effort, "levels": DefaultModel.shared.levels]
+        }
+        DebugControl.register("effort") { cmd in
+            guard let e = cmd["effort"] as? String else { throw E("effort=") }
+            try conv().setEffort(e)
+            return nil
+        }
         DebugControl.register("model") { cmd in
             guard let m = cmd["model"] as? String else { throw E("model=") }
             try conv().setModel(m)
@@ -283,6 +293,7 @@ enum ClaudeDebug {
                 "session": c.sessionID ?? "",
                 "model": c.model ?? "",
                 "modelName": c.modelName ?? "",
+                "effort": c.effort ?? "", "shownEffort": c.shownEffort ?? "", "modelOption": c.modelOption?.value ?? "",
                 "models": c.models.map { "\($0.value) | \($0.name) | \($0.detail)" },
                 "mode": c.permissionMode,
                 "status": c.status ?? "",

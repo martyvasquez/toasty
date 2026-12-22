@@ -1567,23 +1567,6 @@ struct DropTargetOverlay: View {
 
 // MARK: - Model and permission mode
 
-struct ClaudeModelMenu: View {
-    @ObservedObject var conversation: ClaudeConversation
-
-    var body: some View {
-        ClaudePopUp(items: conversation.models.isEmpty
-            ? [.init(title: "Loading models…", enabled: false) {}]
-            : conversation.models.map { m in
-                .init(title: m.name, subtitle: m.detail, checked: m.value == conversation.model) {
-                    conversation.setModel(m.value)
-                }
-            }) { hovering in
-            ClaudeChip(icon: nil, title: conversation.modelName ?? "Model", tint: nil, hovering: hovering)
-        }
-        .tooltip("Model", detail: "The model this conversation uses.")
-    }
-}
-
 struct ClaudeModeMenu: View {
     @ObservedObject var conversation: ClaudeConversation
 
@@ -1928,6 +1911,8 @@ struct ClaudeChip: View {
     static let padding = Theme.Space.s + Theme.Space.xxs
     let icon: String?
     let title: String
+    /// A quieter word after the title (the model's reasoning level).
+    var detail: String?
     let tint: Color?
     var hovering = false
 
@@ -1943,6 +1928,7 @@ struct ClaudeChip: View {
                         Image(systemName: icon).font(.toasty(Theme.Size.meta, .medium))
                     }
                     Text(title).font(.toasty(Theme.Size.control, .medium))
+                    if let detail { Text(detail).font(.toasty(Theme.Size.control)).opacity(0.7) }
                     Image(systemName: "chevron.down").font(.toasty(Theme.Glyph.small, .semibold)).opacity(0.6)
                 }
                 .padding(.horizontal, Self.padding)

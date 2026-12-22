@@ -446,7 +446,9 @@ enum DebugControl {
                                             isARepeat: false, keyCode: code) {
                     // The real path: key equivalents (menus) first, then the
                     // first responder.
-                    if window.isKeyWindow { NSApp.sendEvent(e); continue }
+                    // {"via":"app"}: that way even when it isn't key (an open
+                    // menu's keys, which an event monitor hears).
+                    if window.isKeyWindow || cmd["via"] as? String == "app" { NSApp.sendEvent(e); continue }
                     // Not key (another app is in front; we never steal focus):
                     // menus have no target, so find the item and send its
                     // action down this window's responder chain.
